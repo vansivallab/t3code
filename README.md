@@ -53,9 +53,36 @@ Then bring open branches up to date with `git merge main` (or `git rebase main` 
 - When an upstream file must change, keep the edit small and local. Don't reformat or move upstream code.
 - Record every upstream file a customization touches in the table below, so the next sync knows where to look.
 
-| Customization | Branch               | Upstream files touched                                                                                                                                                                                                                                                                 |
-| ------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cascade logo  | `brand/cascade-mark` | Icon sources and exports in `assets/`, `T3Mark` (web, mobile), brand lockups, native nav bars, widgets, Android drawables, DMG backgrounds, marketing nav, docs logo. Upstream's Wrapped slides still draw the old "T3" glyph (`t3WordmarkPath.ts`, `client-runtime/state/wrapped.ts`) |
+| Customization   | Branch               | Upstream files touched                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cascade logo    | `brand/cascade-mark` | Icon sources and exports in `assets/`, `T3Mark` (web, mobile), brand lockups, native nav bars, widgets, Android drawables, DMG backgrounds, marketing nav, docs logo. Upstream's Wrapped slides still draw the old "T3" glyph (`t3WordmarkPath.ts`, `client-runtime/state/wrapped.ts`)                                                                                                                                                                                                                          |
+| Build namespace | `fork/vansi-mac-app` | `T3CODE_DESKTOP_NAMESPACE`: new `packages/shared/src/desktopNamespace.ts` and `apps/desktop/src/app/DesktopBuildNamespace.ts`; edits to `apps/desktop/vite.config.ts`, `main.ts`, `DesktopEnvironment.ts`, `DesktopStatePaths.ts`, `DesktopUserData.ts`, `DesktopEarlyElectronStartup.ts`, `DesktopPreReadyPlatform.ts`, `DesktopClerk.ts`, `packages/contracts/src/ipc.ts` (stage label is a string), `packages/shared/package.json`, `scripts/build-desktop-artifact.ts`; new `scripts/fork/build-mac-app.sh` |
+
+### Daily driver: T3 Code (Vansi)
+
+`scripts/fork/build-mac-app.sh` builds this checkout into **T3 Code (Vansi)**, an unsigned Apple silicon app. It sets the build namespace `T3CODE_DESKTOP_NAMESPACE=vansi`, which appends the namespace to everything the app owns (name, app ID `com.t3tools.t3code.vansi`, T3 home `~/.t3-vansi`, Electron data `t3code-vansi`, Keychain item `t3code-vansi Safe Storage`), so it runs at the same time as the official T3 Code (Beta) and `vp run dev` builds (T3 Code (Dev)) without sharing state. Pass `--namespace <name>` for another side-by-side build (names of official builds such as `beta`, `nightly`, `dev`, and `v2` are rejected).
+
+| App             | Built from                          | Data                                     |
+| --------------- | ----------------------------------- | ---------------------------------------- |
+| T3 Code (Beta)  | Official release                    | `~/.t3/userdata`                         |
+| T3 Code (Vansi) | `scripts/fork/build-mac-app.sh`     | `~/.t3-vansi/userdata`                   |
+| T3 Code (Dev)   | `vp run dev` / `vp run dev:desktop` | `~/.t3/dev` or `<worktree>/.t3/userdata` |
+
+```sh
+git switch main && git pull
+scripts/fork/build-mac-app.sh --import-data # optional, once, before the first install: copy your threads from the official app
+scripts/fork/build-mac-app.sh --install     # build and replace /Applications/T3 Code (Vansi).app
+```
+
+Run `--install` from Terminal, not from a thread inside T3 Code (Vansi): it quits that app. The build needs Vite+ and Rust (`rustup`, target `aarch64-apple-darwin`) and takes several minutes.
+
+What unsigned builds mean:
+
+- No in-app updates; rebuild with the script instead.
+- macOS treats each build as a new app, so expect to re-allow Keychain access and re-grant permissions such as Screen Recording after updating.
+- Passkey sign-in for T3 Connect needs T3's Apple signing and won't work. Local, LAN, and Tailscale connections are unaffected.
+- The `t3` command on your PATH stays the official app's. The Vansi app writes its own to `~/.t3-vansi/bin/t3`.
+- Both apps handle `t3code://` links, so a browser sign-in callback may open whichever app macOS picks.
 
 ### Branding
 

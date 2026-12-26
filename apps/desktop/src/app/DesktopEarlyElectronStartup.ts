@@ -1,6 +1,9 @@
+import { withDesktopNamespace } from "@t3tools/shared/desktopNamespace";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+import { desktopBuildNamespace } from "./DesktopBuildNamespace.ts";
 
 import {
   DEFAULT_LINUX_PASSWORD_STORE,
@@ -30,8 +33,13 @@ export interface EarlyLinuxElectronOptions {
   readonly passwordStore: LinuxPasswordStoreSwitch | null;
 }
 
-export const resolveLinuxDesktopEntryName = (isDevelopment: boolean): string =>
-  isDevelopment ? "com.t3tools.T3Code.Development.desktop" : "com.t3tools.T3Code.desktop";
+export const resolveLinuxDesktopEntryName = (
+  isDevelopment: boolean,
+  namespace?: string | undefined,
+): string =>
+  isDevelopment
+    ? "com.t3tools.T3Code.Development.desktop"
+    : `${withDesktopNamespace("com.t3tools.T3Code", namespace, ".")}.desktop`;
 
 const trimNonEmpty = (value: string | undefined): string | null => {
   const trimmed = value?.trim();
@@ -56,6 +64,7 @@ function resolveEarlyDesktopSettingsPath(input: {
   const t3Home = Option.fromUndefinedOr(input.env.T3CODE_HOME);
   const baseDir = resolveDesktopBaseDir({
     homeDirectory: input.homeDirectory,
+    namespace: isDevelopmentEnvironment(input.env) ? undefined : desktopBuildNamespace,
     joinPath: input.joinPath,
     t3Home,
   });
@@ -162,7 +171,10 @@ export function resolveEarlyLinuxElectronOptions(
   const isDevelopment = isDevelopmentEnvironment(input.env);
   return {
     isDevelopment,
-    linuxDesktopEntryName: resolveLinuxDesktopEntryName(isDevelopment),
+    linuxDesktopEntryName: resolveLinuxDesktopEntryName(
+      isDevelopment,
+      isDevelopment ? undefined : desktopBuildNamespace,
+    ),
     passwordStore: resolveLinuxPasswordStoreSwitch({
       preference,
       env: input.env,
