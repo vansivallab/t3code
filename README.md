@@ -1,3 +1,68 @@
+> [!IMPORTANT]
+> **This is a private, downstream fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).** It carries customizations that will not go upstream. Read [Managing this fork](#managing-this-fork) before starting a branch.
+
+## Managing this fork
+
+### Remotes and branches
+
+| Ref                   | Role                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `upstream/main`       | The original T3 Code. Read-only reference; never commit or push to it. |
+| `origin/main`         | **Our product.** Every customization lands here, through a branch.     |
+| `<area>/<short-name>` | One branch per change, cut from our `main` and merged back into it.    |
+
+One-time setup in a fresh clone:
+
+```sh
+git remote add upstream https://github.com/pingdotgg/t3code.git
+gh repo set-default vansivallab/t3code   # otherwise `gh pr create` may target the original project
+git config rerere.enabled true           # remember conflict resolutions across upstream syncs
+```
+
+### Making a change
+
+```sh
+git switch main && git pull
+git switch -c <area>/<short-name>        # e.g. brand/cascade-mark
+# ...commit...
+vp run check:changed
+git push -u origin <area>/<short-name>
+gh pr create --base main                 # PR into vansivallab/t3code, never pingdotgg/t3code
+```
+
+Merge the PR into our `main`. Never commit directly to `main`, and never open PRs or issues against the original repo from this fork.
+
+### Pulling in upstream changes
+
+Sync at least weekly; small, frequent merges keep conflicts manageable.
+
+```sh
+git switch main && git pull
+git fetch upstream
+git merge upstream/main                  # merge, never rebase: main is shared and long-lived
+vp i && vp run check:changed             # fix anything upstream changed underneath us
+git push origin main
+```
+
+Then bring open branches up to date with `git merge main` (or `git rebase main` if the branch is yours alone and unpushed).
+
+### Keeping conflicts small
+
+- Put new features in **new files or folders**, wired in with small hooks, rather than rewriting upstream files.
+- Prefer settings, config, or feature flags over changing upstream logic.
+- When an upstream file must change, keep the edit small and local. Don't reformat or move upstream code.
+- Record every upstream file a customization touches in the table below, so the next sync knows where to look.
+
+| Customization | Branch               | Upstream files touched                                                                                                                                                                                                                                                                 |
+| ------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cascade logo  | `brand/cascade-mark` | Icon sources and exports in `assets/`, `T3Mark` (web, mobile), brand lockups, native nav bars, widgets, Android drawables, DMG backgrounds, marketing nav, docs logo. Upstream's Wrapped slides still draw the old "T3" glyph (`t3WordmarkPath.ts`, `client-runtime/state/wrapped.ts`) |
+
+### Branding
+
+Per [TRADEMARK.md](TRADEMARK.md), any build of this fork that is published or shared outside our team must use its own name and branding and state that it is unofficial. The "T3 Code" name and T3 logos are fine for private use only.
+
+---
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
