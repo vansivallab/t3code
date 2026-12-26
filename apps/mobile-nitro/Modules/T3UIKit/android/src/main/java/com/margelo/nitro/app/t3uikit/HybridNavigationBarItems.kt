@@ -308,17 +308,17 @@ private constructor(
       gravity = Gravity.CENTER_VERTICAL
       contentDescription = "T3 Code"
     }
-    val wordmarkId = context.resources.getIdentifier("ic_t3_wordmark", "drawable", context.packageName)
-    if (wordmarkId != 0) {
+    val markId = context.resources.getIdentifier("ic_t3_mark", "drawable", context.packageName)
+    if (markId != 0) {
       val mark = ImageView(context).apply {
-        setImageResource(wordmarkId)
+        setImageResource(markId)
         setColorFilter(palette.headerFg)
         scaleType = ImageView.ScaleType.FIT_CENTER
       }
-      row.addView(mark, LinearLayout.LayoutParams(dp(context, 25f), dp(context, 15f)))
+      row.addView(mark, LinearLayout.LayoutParams(dp(context, 18f * 74f / 78f), dp(context, 18f)))
     }
     val codeLabel = TextView(context).apply {
-      text = "Code"
+      text = "T3 Code"
       setTextColor(palette.headerMuted)
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
       typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
