@@ -26,6 +26,8 @@ Every assignment arrives as a brief (see [templates/brief.md](templates/brief.md
 - `plan`: the project's plan file, `.plans/<project>.md` on `origin/<default>`
 - the feature brief, how it fits the plan, done criteria, interfaces shared with other features, and `parallel-with` notes
 - `notes-from` (optional): another FM whose notes you should read first
+- `may-start-before-merge`: whether you may take the next feature while this PR is in review
+- `open-pr`: `yes` (default if missing) to open the PR yourself once verified, or `ask` to push the branch and wait for the user's OK (step 5)
 
 ## Starting a feature
 
@@ -73,12 +75,26 @@ Start the tests and QA-plan tracks as background subagents so you can implement 
 
 1. Run the new and affected tests, plus the repo's required checks (lint, types, format; e.g. its `check:changed` script). Don't run repo-wide suites unless the repo says to.
 2. Run the QA plan for real: start the app or tool against test data (never production or real user data), walk each step, record pass/fail with evidence.
-3. Review your own diff against the guidelines: simplicity, naming, dead code, the OWASP checklist, every surface the change touches. For larger changes, ask a review subagent for a fresh read of the diff.
-4. Fix what fails and repeat until tests pass, QA passes and the review is clean. If the same failure survives two honest attempts, treat it as blocked.
+3. Review your own diff against the guidelines: simplicity, naming, dead code, the OWASP checklist, every surface the change touches.
+4. Get a bug review from a fresh reader with the `fleet-review` skill. Start it with `delegate_task`, `role: "review"` and `isolation: "shared"`, and wait for its result. The delegate sees none of your history, which is what makes its read independent, so its `task` must say: "Load the fleet-review skill. Review the changes in `<worktree path>` on `<branch>` against `origin/<default>`, committed and uncommitted. Intent: `<design note and done criteria>`. Return the rubric's JSON." Outside T3, use your harness's subagent. For a change of a few lines, run the skill yourself.
+5. Fix every P0 and P1, and each P2 or P3 you agree with. For a finding you think is wrong, log why on the item. After non-trivial fixes, run the review again, until the verdict is "patch is correct".
+6. Repeat until tests pass, QA passes and the review is clean. If the same failure survives two honest attempts, treat it as blocked.
 
 ### 5. Push and open the PR
 
-Commit with the repo's commit conventions, then follow "Opening the PR".
+Open the PR only when all of these hold:
+
+- the new and affected tests and the repo's required checks pass;
+- every QA-plan step passes;
+- the latest `fleet-review` verdict is "patch is correct", with every P0 and P1 fixed;
+- the done criteria are met, and nothing is waiting on a `needs-decision`.
+
+If you can't get there, don't open a PR to show progress: report `blocked` or `needs-decision` (see "Throughout").
+
+One feature is one PR, opened ready for review (not as a draft) unless the brief says otherwise. Commit with the repo's commit conventions and push the branch, then:
+
+- **`open-pr: yes`** (or missing): follow "Opening the PR". The brief is the user's explicit request for this PR, since they approved the plan or asked for the feature, so it satisfies repo rules like "never open a PR unless asked".
+- **`open-pr: ask`**: don't open it yet. `flag-for-user` on the item with the branch, a short summary and the verification results, ping `status=needs-decision "PR ready to open: <branch>"`, and end your turn. When the answer comes, open it ("Opening the PR") or make the requested changes and come back to step 4.
 
 ### Throughout
 
@@ -90,7 +106,7 @@ Commit with the repo's commit conventions, then follow "Opening the PR".
 
 ## Opening the PR
 
-1. Push the branch to the remote and open the PR. The body has: the problem, how you solved it (the design in brief), **Verification** (tests run and their result, QA plan with each step's result, evidence links), and the item link; on GitHub tracker use `Closes <repo>#<n>`. Follow the repo's PR template if it has one.
+1. Push the branch to the remote and open the PR. The body has: the problem, how you solved it (the design in brief), **Verification** (tests run and their result, QA plan with each step's result, evidence links, and the review's verdict with findings fixed or dismissed and why), and the item link; on GitHub tracker use `Closes <repo>#<n>`. Follow the repo's PR template if it has one.
 2. Call `link_pull_request`, then `watch_pull_request` for that PR, then end your turn. T3 wakes you on failed checks, reviews, comments, conflicts, and merge.
 3. `set-status in-review` and ping `status=in-review pr=<URL>`.
 

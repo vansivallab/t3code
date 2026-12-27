@@ -12,6 +12,7 @@ branch: <fleet/<item>-<slug>>
 plan: <.plans/<project>.md (read from origin/<default>), or "none" for a standalone feature>
 notes-from: <fm-name whose notes to read first, or none>
 may-start-before-merge: <yes|no>
+open-pr: <yes|ask> (yes: open the PR yourself once verified; ask: push the branch and wait for the user's OK)
 
 ## Feature
 

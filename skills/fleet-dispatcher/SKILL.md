@@ -71,7 +71,8 @@ Find the T3 `projectId` with `t3_project_list` (match by name or path; ask if am
 2. Fill the `fleet-feature-manager` skill's [`templates/brief.md`](../fleet-feature-manager/templates/brief.md) with:
    - `pm-thread`: your own thread id;
    - `tracker: none`, plus a line telling the FM to report status only in pings to you;
-   - no `item`.
+   - no `item`;
+   - `open-pr: yes`, unless the user asked to approve the PR first (`ask`).
 3. `t3_thread_launch` with `title: <fm-name> · <short feature>`, `projectId`, `workspaceStrategy: { type: "worktree", baseRef: "origin/<default>", startFromOrigin: true, branch: "fleet/<slug>" }`, and the brief.
 4. Add it to the registry's standalone table and to `log.md`, and give the user the link.
 

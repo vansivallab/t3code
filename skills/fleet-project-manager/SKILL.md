@@ -41,7 +41,7 @@ Fill [templates/plan.md](templates/plan.md):
 - **Two or three options** with pros, risks and rough size, and your **recommendation**. If there's only one sensible way, say so and why; don't invent alternatives.
 - **Design** of the recommended option: components and their responsibilities, data flow, the interfaces and contracts features will share, migrations, security and performance points. Keep it simple: the smallest design that meets the goal (see [`references/code-guidelines.md`](../fleet-feature-manager/references/code-guidelines.md) in the `fleet-feature-manager` skill).
 - **Features**: each small enough for one PR where possible, with done criteria, dependencies, priority (P0–P4) and which others it is parallel-safe with. Two features are parallel-safe when neither depends on the other (directly or through an unfinished feature) and they don't make heavy, overlapping changes to the same files, schema or interfaces. If they overlap, sequence them, or fix the shared interface in the design so both briefs carry it.
-- **Pool cap** (how many FMs at once; default 3: it's how much the user can review, not how much the roadmap allows) and **stacking** (may an FM start its next feature while its previous PR is in review; default yes).
+- **Pool cap** (how many FMs at once; default 3: it's how much the user can review, not how much the roadmap allows) **stacking** (may an FM start its next feature while its previous PR is in review; default yes), and **opening PRs** (`open-pr` in every FM brief: `yes`, FMs open their PR once tests, QA and review pass, the default; `ask`, they push the branch and wait for the user's OK).
 
 Show the user the plan: the options and recommendation first, then the feature list in order, what runs in parallel and what's blocked on what.
 
@@ -52,7 +52,7 @@ The user comments, pushes back, picks an option, changes scope. Revise the plan 
 ### 2d. Record the approved plan
 
 1. Set the plan's status to `approved <date>` and push it to the repo (section 3). The committed `.plans/<project>.md` on the default branch is the one plan everyone reads.
-2. `create-feature` for each feature, `add-dependency` for each dependency, and a decision-log entry on the root with the chosen option, pool cap, stacking rule and parallel-safe notes. Each feature's description carries its slice of the design: what it builds, the files or areas it owns, the shared interfaces it must honor.
+2. `create-feature` for each feature, `add-dependency` for each dependency, and a decision-log entry on the root with the chosen option, pool cap, stacking rule, `open-pr` setting and parallel-safe notes. Each feature's description carries its slice of the design: what it builds, the files or areas it owns, the shared interfaces it must honor.
 3. `set-status ready` for the approved features, then run the dispatch rule.
 
 ## 3. The plan in the repo
