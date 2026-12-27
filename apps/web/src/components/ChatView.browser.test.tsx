@@ -257,7 +257,7 @@ it("a starter draft launches its role with a fixed title, label and lead group",
       },
     });
   await using _app = await openApp(`/draft/${draftId}`);
-  await expect.element(page.getByText("New Feature manager")).toBeVisible();
+  await expect.element(page.getByText("Feature manager", { exact: true })).toBeVisible();
   const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
   await insertText("Add retries");

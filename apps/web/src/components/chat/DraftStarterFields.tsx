@@ -16,14 +16,13 @@ import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 
-/** The role a starter draft launches: its badge and "New <label>". */
+/** The role a starter draft launches: its badge and label, which comes from the skill. */
 export function DraftStarterHeader(props: { starter: DraftThreadStarter }) {
-  const gt = useGT();
   const { label, badge } = props.starter.starter;
   return (
     <p className="mb-2 flex max-w-full items-center justify-center gap-2 text-muted-foreground text-sm">
       {badge ? <ThreadLabelBadge badge={badge} /> : null}
-      <span className="min-w-0 truncate">{gt`New ${{ role: label }}`}</span>
+      <span className="min-w-0 truncate">{label}</span>
     </p>
   );
 }
