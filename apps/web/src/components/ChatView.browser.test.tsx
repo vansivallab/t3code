@@ -228,6 +228,59 @@ it("a first New worktree send reaches launch while Git status is pending", async
   await expect.element(editor).toHaveTextContent("Start without waiting for status");
 });
 
+it("a starter draft launches its role with a fixed title, label and lead group", async () => {
+  using _environment = installFakeEnvironment([], { settings: { threadGroupsEnabled: true } });
+  using launch = holdRpc<OrchestrationV2ThreadLaunchInput>(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    Effect.fail(new LaunchRefused()),
+  );
+  const draftId = DraftId.make("draft-starter-launch");
+  const projectRef = scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID);
+  useComposerDraftStore
+    .getState()
+    .setLogicalProjectDraftThreadId(`${ENVIRONMENT_ID}:${PROJECT_ID}`, projectRef, draftId, {
+      threadId: ThreadId.make("thread-starter-launch"),
+      envMode: "local",
+      starter: {
+        skillName: "fleet-feature-manager",
+        values: { feature: "" },
+        starter: {
+          version: 1,
+          label: "Feature manager",
+          badge: "FM",
+          workspace: "project",
+          title: "{{feature}}",
+          group: "lead",
+          fields: [{ id: "feature", label: "Feature", type: "text", required: true }],
+          message: "Build {{feature}}: {{request}}",
+        },
+      },
+    });
+  await using _app = await openApp(`/draft/${draftId}`);
+  await expect.element(page.getByText("New Feature manager")).toBeVisible();
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await insertText("Add retries");
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(page.getByText("Fill in Feature above the composer, then send."))
+    .toBeVisible();
+  expect(launch.calls).toHaveLength(0);
+
+  await userEvent.fill(page.getByLabelText("Feature"), "Retry queue");
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  expect(launch.calls[0]).toMatchObject({
+    title: "Retry queue",
+    generateTitle: false,
+    label: { badge: "FM" },
+    group: { name: "Retry queue" },
+    groupLead: true,
+    initialMessage: { text: "Build Retry queue: Add retries" },
+  });
+});
+
 it("reports a first send that stopped because the user left, and keeps the draft", async () => {
   using _environment = installFakeEnvironment([]);
   const workspace = Promise.withResolvers<{

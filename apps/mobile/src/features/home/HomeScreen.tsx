@@ -769,6 +769,7 @@ export function HomeScreen(props: HomeScreenProps) {
           newThreadDestinations={groupDestinationsOf(item.heading.group.id)}
           onNewThreadInGroup={props.onNewThreadInGroup}
           onToggle={toggleThreadGroup}
+          onOpenLead={selectThread}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );

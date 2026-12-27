@@ -546,6 +546,13 @@ export interface ComposerDraft {
   readonly project?: ComposerDraftProject;
   /** A new task started from a group heading: its thread joins this group. */
   readonly group?: ThreadGroup;
+  /** A new task started as a skill's role: the starter and its field values. */
+  readonly starter?: ComposerDraftStarter;
+}
+
+export interface ComposerDraftStarter {
+  readonly skillName: string;
+  readonly values: Readonly<Record<string, string>>;
 }
 
 export interface ComposerDraftProject {
@@ -589,6 +596,7 @@ export type ComposerDraftSettingsUpdate = Pick<
   | "workspaceSelection"
   | "project"
   | "group"
+  | "starter"
 >;
 
 const ComposerDraftWorkspaceSelectionSchema = Schema.Struct({
@@ -625,6 +633,12 @@ const ComposerDraftSchema = Schema.Struct({
   workspaceSelection: Schema.optional(ComposerDraftWorkspaceSelectionSchema),
   project: Schema.optional(ComposerDraftProjectSchema),
   group: Schema.optional(ThreadGroupSchema),
+  starter: Schema.optional(
+    Schema.Struct({
+      skillName: Schema.String,
+      values: Schema.Record(Schema.String, Schema.String),
+    }),
+  ),
 });
 
 const decodeComposerDraft = Schema.decodeUnknownOption(ComposerDraftSchema);
@@ -2037,6 +2051,7 @@ export function clearComposerDraftContentState(
     workspaceSelection,
     project: _project,
     group: _group,
+    starter: _starter,
     ...retained
   } = existing;
   const draft = {

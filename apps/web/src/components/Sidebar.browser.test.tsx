@@ -1733,6 +1733,82 @@ describe("sidebar thread group rows", () => {
   });
 });
 
+describe("sidebar thread group lead", () => {
+  it("heads the group with its lead, opens it, and folds the members' status into it", async () => {
+    using stack = new DisposableStack();
+    const collapsedKey = "t3code:sidebar:collapsed-groups";
+    const previous = window.localStorage.getItem(collapsedKey);
+    stack.defer(() =>
+      previous === null
+        ? window.localStorage.removeItem(collapsedKey)
+        : window.localStorage.setItem(collapsedKey, previous),
+    );
+    window.localStorage.removeItem(collapsedKey);
+    const proj = project("fleet");
+    const group = { id: "lead-group", name: "Fleet" };
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make("lead-thread"),
+        title: "Sync engine",
+        group,
+        groupLead: true,
+        label: { badge: "PM", text: "1 of 3 merged" },
+      }),
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make("member-thread"),
+        title: "Retry queue",
+        group,
+        label: { badge: "fm-1", text: "T3-12" },
+        runtime: {
+          status: "running",
+          activeRunId: null,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "Codex",
+          lastError: null,
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      }),
+    ]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+      { router: "/" },
+    );
+    const heading = () =>
+      screen.container.querySelector<HTMLButtonElement>(
+        'button[data-sidebar-row="group:active:lead-group"]',
+      )!;
+    await expect.poll(() => heading()?.textContent).toContain("Sync engine");
+    expect(heading().textContent).toContain("PM");
+    expect(heading().textContent).toContain("1 of 3 merged");
+    const rows = screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]');
+    expect([...rows].map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Retry queue"),
+    ]);
+    expect(rows[0]!.textContent).toContain("T3-12");
+    // Expanded, the heading shows the lead's own status, and the lead is idle.
+    expect(heading().textContent).not.toContain("Working");
+
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+    await userEvent.click(heading());
+    expect(navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ threadId: "lead-thread" }) }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide threads in Fleet" }));
+    await expect.poll(() => heading().textContent).toContain("Working");
+    expect(screen.container.querySelector('[data-testid="sidebar-row-outline"]')).toBeNull();
+  });
+});
+
 describe("sidebar thread hover card", () => {
   it("lays a right-to-left machine name out right to left", async () => {
     using stack = new DisposableStack();

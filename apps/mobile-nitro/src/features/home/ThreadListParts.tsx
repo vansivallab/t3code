@@ -4,6 +4,7 @@ import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
   resolveThreadListSnoozeMenuSelection,
   resolveThreadListSnoozePresets,
+  resolveProjectFolderDot,
   type ProjectFolderDot,
   type ThreadListGroupHeading,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -32,7 +33,10 @@ import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme, type Theme } from "../../ui/theme.ts";
 import { alert } from "../../ui/uikit.ts";
+import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
+import { warmThread } from "../../state/threads.ts";
 import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
+import { ThreadLabelBadge } from "./ThreadLabelBadge.tsx";
 import {
   chooseNewThreadInGroup,
   runThreadGroupHeadingAction,
@@ -123,6 +127,26 @@ const GROUP_OVERFLOW_LAYOUT = {
   alignItems: "center" as const,
   justifyContent: "center" as const,
 };
+const GROUP_LEAD_LAYOUT = {
+  flex: 1,
+  minHeight: GROUP_HEADER_MIN_HEIGHT,
+  flexDirection: "row" as const,
+  alignItems: "center" as const,
+};
+const GROUP_LEAD_CHEVRON_LAYOUT = {
+  alignSelf: "stretch" as const,
+  justifyContent: "center" as const,
+  width: 28,
+};
+const GROUP_LEAD_TITLE_LAYOUT = {
+  flex: 1,
+  flexDirection: "row" as const,
+  alignItems: "center" as const,
+  gap: 8,
+  paddingTop: 6,
+  paddingBottom: 6,
+  paddingRight: 4,
+};
 const GROUP_PRESSABLE_LAYOUT = {
   minHeight: GROUP_HEADER_MIN_HEIGHT,
   flexDirection: "row" as const,
@@ -156,13 +180,37 @@ export function ThreadGroupHeader(props: {
   const theme = useTheme();
   const m = useMessages();
   const { heading } = props;
+  const { lead } = heading;
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const splitRole = useSplitRole();
   const sidebarPane = props.sidebarPane === true;
-  const titleColor = sidebarPane ? theme.drawerForeground : theme.foreground;
-  const mutedColor = sidebarPane ? theme.drawerForegroundMuted : theme.muted;
+  const leadSelected = heading.leadSelected;
+  const titleColor = leadSelected
+    ? theme.threadSelectedForeground
+    : sidebarPane
+      ? theme.drawerForeground
+      : theme.foreground;
+  const mutedColor = leadSelected
+    ? theme.threadSelectedForegroundMuted
+    : sidebarPane
+      ? theme.drawerForegroundMuted
+      : theme.muted;
+  const dot = heading.dot ?? (lead ? resolveProjectFolderDot([lead]) : null);
+  const openLead = () => {
+    if (!lead) return;
+    const release = warmThread({ environmentId: lead.environmentId, threadId: lead.id });
+    selectSplitDetail<DetailRoutes, "Thread">(navigation, splitRole, "Thread", {
+      environmentId: lead.environmentId,
+      threadId: lead.id,
+      title: lead.title,
+      subtitle: "",
+    });
+    // The thread screen's readers hold the subscription by then.
+    setTimeout(release, 1000);
+  };
   const inactiveNameColor = flattenThemeColor(themeColorWithAlpha(titleColor, 0.25), mutedColor);
   const countLabel = `${heading.count}${heading.partial ? "+" : ""}`;
   const pullRequestLabel = `${heading.pullRequestCount}${heading.partial ? "+" : ""}`;
-  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const settled = heading.section === "settled";
   const snoozed = heading.section === "snoozed";
   const pinned = heading.section === "pinned";
@@ -338,6 +386,44 @@ export function ThreadGroupHeader(props: {
       );
     }
   };
+  const trailing = (
+    <>
+      {dot !== null ? (
+        <View
+          layout={GROUP_DOT_LAYOUT}
+          style={{ background: FOLDER_DOT_COLOR[dot](theme), cornerRadius: 3 }}
+        />
+      ) : null}
+      {props.sharedWakeLabelText !== undefined ? (
+        <View layout={GROUP_WAKE_LAYOUT}>
+          <Icon name="clock" size={11} color={theme.working} />
+          <Text fontSize={12} color={theme.working} numberOfLines={1} iosRenderer="core-text">
+            {props.sharedWakeLabelText}
+          </Text>
+        </View>
+      ) : null}
+      {heading.pullRequestCount > 0 ? (
+        <View layout={GROUP_PR_LAYOUT}>
+          <Icon name="pull-request" size={11} color={mutedColor} />
+          <Text fontSize={12} color={mutedColor} numberOfLines={1} iosRenderer="core-text">
+            {pullRequestLabel}
+          </Text>
+        </View>
+      ) : null}
+      {lead && heading.count === 0 ? null : (
+        <Text
+          fontSize={12}
+          color={mutedColor}
+          textAlign="center"
+          numberOfLines={1}
+          iosRenderer="core-text"
+          layout={GROUP_COUNT_LAYOUT}
+        >
+          {countLabel}
+        </Text>
+      )}
+    </>
+  );
   return (
     <View
       layout={{
@@ -352,63 +438,80 @@ export function ThreadGroupHeader(props: {
         <ThreadGroupTint
           color={heading.group.icon.color}
           heading
-          end={heading.collapsed && !heading.active}
+          // No row follows a heading whose lead is its only member, or whose open lead stays folded.
+          end={
+            heading.count === 0 || (heading.collapsed && (!heading.active || heading.leadSelected))
+          }
         />
       ) : null}
       <ContextMenu items={contextMenuItems} onSelect={handleMenuAction} layout={GROUP_TITLE_LAYOUT}>
-        <Pressable onPress={props.onToggle} layout={GROUP_PRESSABLE_LAYOUT}>
-          {/* As wide as a row's project icon, so the name starts where row titles do. */}
-          <View layout={GROUP_CHEVRON_LAYOUT}>
-            <Icon
-              name={heading.collapsed ? "chevron.right" : "chevron.down"}
-              size={12}
-              color={mutedColor}
-            />
+        {lead ? (
+          <View
+            layout={GROUP_LEAD_LAYOUT}
+            {...(leadSelected
+              ? {
+                  style: {
+                    background: sidebarPane ? theme.threadSelected : theme.splitSelection,
+                    cornerRadius: 12,
+                  },
+                }
+              : {})}
+          >
+            <Pressable onPress={props.onToggle} layout={GROUP_LEAD_CHEVRON_LAYOUT}>
+              <Icon
+                name={heading.collapsed ? "chevron.right" : "chevron.down"}
+                size={12}
+                color={mutedColor}
+              />
+            </Pressable>
+            <Pressable onPress={openLead} layout={GROUP_LEAD_TITLE_LAYOUT}>
+              {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
+              {lead.label?.badge ? (
+                <ThreadLabelBadge badge={lead.label.badge} color={mutedColor} />
+              ) : null}
+              <View layout={GROUP_TITLE_LAYOUT}>
+                <Text
+                  fontSize={14}
+                  fontWeight="medium"
+                  color={titleColor}
+                  numberOfLines={1}
+                  iosRenderer="core-text"
+                >
+                  {lead.title}
+                </Text>
+                {lead.label?.text ? (
+                  <Text fontSize={12} color={mutedColor} numberOfLines={1} iosRenderer="core-text">
+                    {lead.label.text}
+                  </Text>
+                ) : null}
+              </View>
+              {trailing}
+            </Pressable>
           </View>
-          {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
-          <Text
-            fontSize={14}
-            fontWeight="medium"
-            color={heading.active ? titleColor : inactiveNameColor}
-            numberOfLines={1}
-            iosRenderer="core-text"
-            layout={GROUP_TITLE_LAYOUT}
-          >
-            {heading.group.name}
-          </Text>
-          {heading.dot !== null ? (
-            <View
-              layout={GROUP_DOT_LAYOUT}
-              style={{ background: FOLDER_DOT_COLOR[heading.dot](theme), cornerRadius: 3 }}
-            />
-          ) : null}
-          {props.sharedWakeLabelText !== undefined ? (
-            <View layout={GROUP_WAKE_LAYOUT}>
-              <Icon name="clock" size={11} color={theme.working} />
-              <Text fontSize={12} color={theme.working} numberOfLines={1} iosRenderer="core-text">
-                {props.sharedWakeLabelText}
-              </Text>
+        ) : (
+          <Pressable onPress={props.onToggle} layout={GROUP_PRESSABLE_LAYOUT}>
+            {/* As wide as a row's project icon, so the name starts where row titles do. */}
+            <View layout={GROUP_CHEVRON_LAYOUT}>
+              <Icon
+                name={heading.collapsed ? "chevron.right" : "chevron.down"}
+                size={12}
+                color={mutedColor}
+              />
             </View>
-          ) : null}
-          {heading.pullRequestCount > 0 ? (
-            <View layout={GROUP_PR_LAYOUT}>
-              <Icon name="pull-request" size={11} color={mutedColor} />
-              <Text fontSize={12} color={mutedColor} numberOfLines={1} iosRenderer="core-text">
-                {pullRequestLabel}
-              </Text>
-            </View>
-          ) : null}
-          <Text
-            fontSize={12}
-            color={mutedColor}
-            textAlign="center"
-            numberOfLines={1}
-            iosRenderer="core-text"
-            layout={GROUP_COUNT_LAYOUT}
-          >
-            {countLabel}
-          </Text>
-        </Pressable>
+            {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
+            <Text
+              fontSize={14}
+              fontWeight="medium"
+              color={heading.active ? titleColor : inactiveNameColor}
+              numberOfLines={1}
+              iosRenderer="core-text"
+              layout={GROUP_TITLE_LAYOUT}
+            >
+              {heading.group.name}
+            </Text>
+            {trailing}
+          </Pressable>
+        )}
       </ContextMenu>
       <View layout={GROUP_OVERFLOW_LAYOUT}>
         <Icon name="ellipsis" size={14} color={mutedColor} />

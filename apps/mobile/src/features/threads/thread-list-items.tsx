@@ -90,6 +90,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet";
+import { ThreadLabelBadge } from "./ThreadLabelBadge";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { groupIconFallbacks, sameProjects } from "@t3tools/client-runtime/state/project-grouping";
 import type {
@@ -141,6 +142,7 @@ import {
 import type { BulkThreadListHandlers } from "./ThreadListSelectionBar";
 import {
   layoutThreadListRowMenuActions,
+  resolveProjectFolderDot,
   resolveThreadListProviderStack,
   resolveThreadListRowStatus,
   resolveThreadListSnoozeGateExpiryMs,
@@ -802,10 +804,13 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
   readonly onNewThreadInGroup: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
   readonly pane?: "screen" | "sidebar";
   readonly onToggle: (heading: ThreadListGroupHeading) => void;
+  /** Opens the thread a lead heading stands for. */
+  readonly onOpenLead: (thread: EnvironmentThreadShell) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { heading } = props;
+  const { lead } = heading;
   const navigation = useNavigation();
   const { projectIconSize } = useThreadRowMetrics();
   const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false);
@@ -937,7 +942,54 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       );
     }
   };
+  const dot = heading.dot ?? (lead ? resolveProjectFolderDot([lead]) : null);
+  const leadTitleClassName = heading.leadSelected
+    ? selectedThreadRowColors.foregroundClassName
+    : sidebarPane
+      ? "text-drawer-foreground"
+      : "text-foreground";
+  const leadMutedText = heading.leadSelected
+    ? selectedThreadRowColors.mutedForegroundClassName
+    : mutedText;
+  const leadMutedTint = heading.leadSelected
+    ? selectedThreadRowColors.mutedIconTintClassName
+    : mutedTint;
+  const trailing = (
+    <>
+      {dot ? <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[dot])} /> : null}
+      {props.sharedWakeLabelText ? (
+        <View className="shrink-0 flex-row items-center gap-1">
+          <SymbolView
+            name="clock"
+            size={11}
+            tintColorClassName="accent-adaptive-sky-600-400"
+            type="monochrome"
+          />
+          <Text className="text-xs text-adaptive-sky-600-400" numberOfLines={1}>
+            {props.sharedWakeLabelText}
+          </Text>
+        </View>
+      ) : null}
+      {heading.pullRequestCount > 0 ? (
+        <View className="shrink-0 flex-row items-center gap-0.5">
+          <SymbolView
+            name={PullRequestGlyph.pullRequest}
+            size={11}
+            tintColorClassName={leadMutedTint}
+          />
+          <Text className={cn("text-xs tabular-nums", leadMutedText)}>{pullRequestLabel}</Text>
+        </View>
+      ) : null}
+      {lead && heading.count === 0 ? null : (
+        <Text className={cn("min-w-3 text-center text-xs tabular-nums", leadMutedText)}>
+          {countLabel}
+        </Text>
+      )}
+    </>
+  );
   const accessibilityLabel = [
+    ...(lead ? [lead.title, ...(lead.label?.badge ? [lead.label.badge] : [])] : []),
+    ...(lead?.label?.text ? [lead.label.text] : []),
     heading.group.name,
     gt`${plural(
       { count: heading.count },
@@ -958,14 +1010,47 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       style={{
         marginLeft: THREAD_LIST_GROUP_INSETS.marginLeft,
         ...(sidebarPane ? { paddingLeft: THREAD_LIST_SIDEBAR_ROW_STYLE.paddingHorizontal } : {}),
+        ...(heading.leadSelected
+          ? {
+              backgroundColor: theme["--color-thread-selected"],
+              borderRadius: THREAD_LIST_SIDEBAR_ROW_STYLE.borderRadius,
+            }
+          : {}),
       }}
     >
       {heading.group.icon && heading.group.icon.kind !== "emoji" ? (
         <ThreadGroupTint
           color={heading.group.icon.color}
           heading
-          end={heading.collapsed && !heading.active}
+          // No row follows a heading whose lead is its only member, or whose open lead stays folded.
+          end={
+            heading.count === 0 || (heading.collapsed && (!heading.active || heading.leadSelected))
+          }
         />
+      ) : null}
+      {lead ? (
+        // Outside the Menu: its long-press handling wraps a single pressable child.
+        <Pressable
+          accessibilityHint={
+            heading.collapsed ? gt`Shows the group's threads.` : gt`Hides the group's threads.`
+          }
+          accessibilityLabel={gt`Threads in group`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !heading.collapsed }}
+          className="min-h-[44px] justify-center pr-2 android:min-h-[48px]"
+          onPress={() => props.onToggle(heading)}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        >
+          <View style={{ width: projectIconSize, alignItems: "flex-start" }}>
+            <SymbolView
+              name="chevron.down"
+              size={12}
+              tintColorClassName={leadMutedTint}
+              type="monochrome"
+              style={{ transform: [{ rotate: heading.collapsed ? "-90deg" : "0deg" }] }}
+            />
+          </View>
+        </Pressable>
       ) : null}
       <Menu
         accessibilityLabel={accessibilityLabel}
@@ -974,68 +1059,66 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
         onPressAction={onMenuAction}
         shouldOpenOnLongPress
       >
-        <Pressable
-          accessibilityHint={
-            heading.collapsed ? gt`Shows the group's threads.` : gt`Hides the group's threads.`
-          }
-          accessibilityLabel={accessibilityLabel}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: !heading.collapsed }}
-          className="min-h-[44px] flex-row items-center gap-2 pr-1 android:min-h-[48px]"
-          onPress={() => props.onToggle(heading)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        >
-          {/* As wide as a row's project icon, so the name starts where row titles do. */}
-          <View style={{ width: projectIconSize, alignItems: "flex-start" }}>
-            <SymbolView
-              name="chevron.down"
-              size={12}
-              tintColorClassName={mutedTint}
-              type="monochrome"
-              style={{ transform: [{ rotate: heading.collapsed ? "-90deg" : "0deg" }] }}
-            />
-          </View>
-          {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
-          <Text
-            className={cn(
-              "min-w-0 flex-1 text-sm font-t3-medium",
-              heading.active && (sidebarPane ? "text-drawer-foreground" : "text-foreground"),
-            )}
-            style={heading.active ? undefined : { color: inactiveNameColor }}
-            numberOfLines={1}
+        {lead ? (
+          <Pressable
+            accessibilityHint={gt`Opens the thread.`}
+            accessibilityLabel={accessibilityLabel}
+            accessibilityRole="button"
+            accessibilityState={{ selected: heading.leadSelected }}
+            className="min-h-[44px] flex-row items-center gap-2 py-1.5 pr-1 android:min-h-[48px]"
+            onPress={() => props.onOpenLead(lead)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
-            {heading.group.name}
-          </Text>
-          {heading.dot ? (
-            <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[heading.dot])} />
-          ) : null}
-          {props.sharedWakeLabelText ? (
-            <View className="shrink-0 flex-row items-center gap-1">
-              <SymbolView
-                name="clock"
-                size={11}
-                tintColorClassName="accent-adaptive-sky-600-400"
-                type="monochrome"
-              />
-              <Text className="text-xs text-adaptive-sky-600-400" numberOfLines={1}>
-                {props.sharedWakeLabelText}
+            {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
+            {lead.label?.badge ? <ThreadLabelBadge badge={lead.label.badge} /> : null}
+            <View className="min-w-0 flex-1">
+              <Text className={cn("text-sm font-t3-medium", leadTitleClassName)} numberOfLines={1}>
+                {lead.title}
               </Text>
+              {lead.label?.text ? (
+                <Text className={cn("text-xs", leadMutedText)} numberOfLines={1}>
+                  {lead.label.text}
+                </Text>
+              ) : null}
             </View>
-          ) : null}
-          {heading.pullRequestCount > 0 ? (
-            <View className="shrink-0 flex-row items-center gap-0.5">
+            {trailing}
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityHint={
+              heading.collapsed ? gt`Shows the group's threads.` : gt`Hides the group's threads.`
+            }
+            accessibilityLabel={accessibilityLabel}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: !heading.collapsed }}
+            className="min-h-[44px] flex-row items-center gap-2 pr-1 android:min-h-[48px]"
+            onPress={() => props.onToggle(heading)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          >
+            {/* As wide as a row's project icon, so the name starts where row titles do. */}
+            <View style={{ width: projectIconSize, alignItems: "flex-start" }}>
               <SymbolView
-                name={PullRequestGlyph.pullRequest}
-                size={11}
+                name="chevron.down"
+                size={12}
                 tintColorClassName={mutedTint}
+                type="monochrome"
+                style={{ transform: [{ rotate: heading.collapsed ? "-90deg" : "0deg" }] }}
               />
-              <Text className={cn("text-xs tabular-nums", mutedText)}>{pullRequestLabel}</Text>
             </View>
-          ) : null}
-          <Text className={cn("min-w-3 text-center text-xs tabular-nums", mutedText)}>
-            {countLabel}
-          </Text>
-        </Pressable>
+            {heading.group.icon ? <ThreadGroupIcon icon={heading.group.icon} size={18} /> : null}
+            <Text
+              className={cn(
+                "min-w-0 flex-1 text-sm font-t3-medium",
+                heading.active && (sidebarPane ? "text-drawer-foreground" : "text-foreground"),
+              )}
+              style={heading.active ? undefined : { color: inactiveNameColor }}
+              numberOfLines={1}
+            >
+              {heading.group.name}
+            </Text>
+            {trailing}
+          </Pressable>
+        )}
       </Menu>
       <Menu
         accessible
@@ -2376,6 +2459,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
     title: thread.title,
+    badge: thread.label?.badge ?? null,
     titleClassName: cn(
       "text-base",
       !recede && "font-t3-medium",
@@ -2550,6 +2634,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             query={props.searchQuery ?? ""}
             selected={selected}
           />
+        ) : grouped && thread.label?.text ? (
+          <Text className={cn("text-xs", rowItemContent.tone.text)} numberOfLines={1}>
+            {thread.label.text}
+          </Text>
         ) : null
       }
     />
@@ -2952,6 +3040,8 @@ export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly title: string;
   readonly titleClassName: string;
+  /** The thread label's role chip, before the title. */
+  readonly badge?: string | null;
   readonly project:
     | (Pick<
         ComponentProps<typeof ProjectFavicon>,
@@ -3028,16 +3118,25 @@ export function threadRowItemNode(
 ): ReactNode {
   const { metrics, tone, project, pr, agents } = content;
   switch (token.id) {
-    case "title":
-      return (
+    case "title": {
+      const title = (
         <Text
-          className={content.titleClassName}
+          className={cn(content.titleClassName, content.badge && "shrink")}
           numberOfLines={token.form === "truncate" ? 1 : 2}
           onTextLayout={metrics.onTitleTextLayout}
         >
           {content.title}
         </Text>
       );
+      return content.badge ? (
+        <View className="min-w-0 flex-row items-center gap-1.5">
+          <ThreadLabelBadge badge={content.badge} />
+          {title}
+        </View>
+      ) : (
+        title
+      );
+    }
     case "projectIcon":
       return project ? (
         <ProjectFavicon

@@ -15,6 +15,7 @@ import {
   DEFAULT_THREAD_SWIPES,
   getThreadListOrderedSection,
   partitionThreadList,
+  resolveProjectFolderDot,
   resolveThreadGroupHeadingAction,
   resolveThreadSwipeButtons,
   threadGroupHeadingsEqual,
@@ -231,6 +232,37 @@ describe("buildThreadListItems", () => {
       "group:snoozed:group-b:true:true",
       `${settledOpen!.id}:end=true:active=true:wake=false:div=false`,
     ]);
+  });
+
+  it("puts a group's lead on its heading instead of a row, and folds its status in", () => {
+    const group = { id: "group-a", name: "Alpha" };
+    const lead = { ...active!, group, groupLead: true };
+    const member = { ...working!, group };
+    const threads = [member, lead, { ...pinned!, pinnedAt: null, group: null }];
+    const layoutFor = (selected: string | null, toggled: ReadonlySet<string> = new Set()) =>
+      buildThreadListItems({
+        threads,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        selectedThreadKey: selected,
+        toggledGroupKeys: toggled,
+      });
+    const leadKey = `${lead.environmentId}:${lead.id}`;
+    const open = layoutFor(leadKey);
+    const heading = open.groupHeadings![0]!.heading;
+    expect(heading).toMatchObject({ lead, leadKey, leadSelected: true, count: 1, dot: null });
+    expect(heading.threadKeys).toContain(leadKey);
+    expect(open.items.map((item) => [item.thread.id, item.groupEnd === true])).toEqual([
+      [member.id, true],
+      [pinned!.id, false],
+    ]);
+    expect(threadGroupHeadingsEqual(heading, { ...heading, lead: { ...lead } })).toBe(false);
+
+    // Folded with the lead open: no member row stays, and the dot covers the lead too.
+    const folded = layoutFor(leadKey, new Set([group.id]));
+    expect(folded.items.map((item) => item.thread.id)).toEqual([pinned!.id]);
+    expect(folded.groupHeadings![0]!.heading.dot).toBe(resolveProjectFolderDot([lead, member]));
   });
 
   it("sorts pinned and active threads once per shell update for move order and layout", () => {

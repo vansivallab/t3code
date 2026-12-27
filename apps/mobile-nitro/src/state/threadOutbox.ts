@@ -22,6 +22,7 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { ThreadLabel } from "@t3tools/contracts/threadTags";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import * as Cause from "effect/Cause";
@@ -84,6 +85,11 @@ const QueuedNewChat = Schema.Struct({
   pullRequestReference: Schema.optional(Schema.String),
   /** The group the thread starts in, under the group's name when it is sent. */
   group: Schema.optional(ThreadGroup),
+  /** The thread heads `group`. */
+  groupLead: Schema.optional(Schema.Boolean),
+  /** `title` is final: the server generates none. */
+  fixedTitle: Schema.optional(Schema.Boolean),
+  label: Schema.optional(ThreadLabel),
   /** Context chips the first message carries, such as the pull request it is about. */
   context: Schema.optional(OrchestrationMessageContext),
   createdAt: Schema.String,
@@ -385,7 +391,7 @@ async function deliver(chat: QueuedNewChat) {
             ...(chat.context ? { context: chat.context } : {}),
           },
           modelSelection: chat.modelSelection,
-          titleSeed: chat.title,
+          ...(chat.fixedTitle ? {} : { titleSeed: chat.title }),
           runtimeMode: chat.runtimeMode,
           interactionMode: chat.interactionMode,
           bootstrap: {
@@ -405,8 +411,10 @@ async function deliver(chat: QueuedNewChat) {
                       chat.group,
                       appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
                     ),
+                    ...(chat.groupLead ? { groupLead: true } : {}),
                   }
                 : {}),
+              ...(chat.label ? { label: chat.label } : {}),
             },
             ...(isWorktree
               ? {

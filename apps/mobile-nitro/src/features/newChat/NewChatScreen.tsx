@@ -36,18 +36,34 @@ import {
 import { readEnvironmentReady } from "../../state/threadOutbox.ts";
 import {
   type NewChatDraft,
+  type NewChatLaunch,
   newChatDraftAtom,
   newChatReadyAtom,
   resetNewChat,
+  routeNewChat,
   sendNewChat,
   startNewChat,
   updateNewChat,
 } from "../../state/newChat.ts";
+import {
+  missingThreadStarterFields,
+  planThreadStarter,
+} from "@t3tools/client-runtime/thread-starters";
+import { randomUUID } from "../../platform/native.ts";
+import {
+  type ComposerSettings,
+  composerSettingsAtom,
+  environmentThreadShells,
+} from "../../state/threads.ts";
+import {
+  NewChatStarterBar,
+  newChatStarterOptions,
+  newChatStarterThreads,
+} from "./NewChatStarterBar.tsx";
 import { projectCloneAtom } from "../../state/projectClones.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
-import { type ComposerSettings, composerSettingsAtom } from "../../state/threads.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -339,6 +355,73 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     const ready = environmentId !== null && readEnvironmentReady(environmentId);
     if (ready && branchesResult._tag === "Initial" && project !== null && !isScratchDraft)
       return m(msg("Still reading the project's branches."));
+    const starterOption =
+      draft.starter && project !== null
+        ? newChatStarterOptions(context.config, project.workspaceRoot).find(
+            (option) => option.skillName === draft.starter?.skillName,
+          )
+        : undefined;
+    let launch: NewChatLaunch | undefined;
+    if (draft.starter && starterOption && project !== null && environmentId !== null) {
+      const { starter } = starterOption;
+      const values = draft.starter.values;
+      const missing = missingThreadStarterFields(starter, values);
+      if (missing.length > 0) {
+        const fields = starter.fields
+          .filter((field) => missing.includes(field.id))
+          .map((field) => field.label)
+          .join(", ");
+        return m(msg`Fill in the role's fields: ${{ fields }}`);
+      }
+      if (text.trim() === "") return m(msg("Write the request first."));
+      const threads = newChatStarterThreads(
+        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+        environmentId,
+      );
+      const plan = planThreadStarter(starter, values, {
+        request: text,
+        project: projectLabel ?? project.title,
+        projectPath: project.workspaceRoot,
+        baseBranch: workspaceMode === "worktree" ? baseBranch : currentBranch,
+        threadTitles: Object.fromEntries(threads.map((thread) => [thread.id, thread.title])),
+      });
+      if (plan.kind === "route") {
+        const target = threads.find((thread) => thread.id === plan.threadId);
+        if (target === undefined) return m(msg("The thread to send this to is not loaded."));
+        setSubmitting(true);
+        return sendNewChat(draft.threadId, async () => {
+          const failure = await routeNewChat({
+            environmentId,
+            threadId: target.id,
+            text: plan.message,
+            attachments,
+            mentions,
+          });
+          if (failure !== null) {
+            setSubmitting(false);
+            return failure;
+          }
+          dismissKeyboard();
+          navigation.replace("Thread", {
+            environmentId,
+            threadId: target.id,
+            title: target.title,
+            subtitle: project.title,
+          });
+          resetNewChat(effective);
+          return null;
+        });
+      }
+      launch = {
+        message: plan.message,
+        title: plan.title,
+        label: plan.label,
+        group:
+          plan.leadsNewGroup && context.config?.settings.threadGroupsEnabled === true
+            ? { id: randomUUID(), name: plan.title }
+            : null,
+      };
+    }
     setSubmitting(true);
     // An incoming share waits for this, so it never lands on the thread being sent.
     return sendNewChat(draft.threadId, async () => {
@@ -350,6 +433,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         currentBranch,
         isGitRepo: isScratchDraft ? false : branchList === null && !ready ? null : isGitRepo,
         tracksGitRepositories: context.tracksGitRepositories,
+        ...(launch ? { launch } : {}),
       });
       if (result.failure !== null) {
         setSubmitting(false);
@@ -367,7 +451,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         navigation.replace("Thread", {
           environmentId,
           threadId: draft.threadId,
-          title: truncate(text.split("\n")[0]!, 60) || mNow(msg("New thread")),
+          title: launch?.title ?? (truncate(text.split("\n")[0]!, 60) || mNow(msg("New thread"))),
           subtitle: isScratchDraft ? mNow(msg("No project")) : (project?.title ?? ""),
         });
       }
@@ -520,12 +604,35 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       )}
     </View>
   );
+  const starterOptions =
+    project === null ? [] : newChatStarterOptions(context.config, project.workspaceRoot);
   const accessory =
     project === null ? null : (
       // The composer stacks this 6pt above the bar; apps/mobile leaves 4.
       <View layout={{ paddingLeft: 7, paddingRight: 7, marginBottom: -2 }}>
         {editing ? contextControls : null}
         {isScratchDraft ? null : workspaceControls}
+        {isScratchDraft || environmentId === null ? null : (
+          <NewChatStarterBar
+            starter={draft.starter}
+            options={starterOptions}
+            environmentId={environmentId}
+            projectId={project.id}
+            onChange={(starter) => updateNewChat({ starter })}
+            onSelectWorkspace={(mode) => {
+              if (mode === "local" || context.canWorktree) updateNewChat({ workspaceMode: mode });
+            }}
+            onOpenThread={(thread) => {
+              dismissKeyboard();
+              navigation.push("Thread", {
+                environmentId: thread.environmentId,
+                threadId: thread.id,
+                title: thread.title,
+                subtitle: project.title,
+              });
+            }}
+          />
+        )}
       </View>
     );
   const headingText = { fontSize: 24, fontWeight: "medium", color: theme.foreground } as const;

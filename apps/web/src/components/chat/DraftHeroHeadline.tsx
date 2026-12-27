@@ -58,6 +58,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
+import { DraftStarterFields, DraftStarterHeader } from "./DraftStarterFields";
 import { TriageDraftHero } from "./TriageDraftHero";
 
 const ADD_PROJECT_VALUE = "add-project";
@@ -91,6 +92,9 @@ export function DraftHeroHeadline({
   );
   const groupName = useComposerDraftStore((store) =>
     draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
+  );
+  const starter = useComposerDraftStore((store) =>
+    draftId ? (store.getDraftSession(draftId)?.starter ?? null) : null,
   );
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
   const sendsToGroup =
@@ -165,8 +169,15 @@ export function DraftHeroHeadline({
     pendingScratchRef.current = null;
     if (!moveDraftToProject(draftId, project)) {
       const projectRef = scopeProjectRef(project.environmentId, project.id);
-      const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
-      return group ? openProjectDraft(projectRef, { group }) : openProjectDraft(projectRef);
+      const session = useComposerDraftStore.getState().getDraftSession(draftId);
+      const group = session?.group;
+      const sessionStarter = session?.starter;
+      return group || sessionStarter
+        ? openProjectDraft(projectRef, {
+            ...(group ? { group } : {}),
+            ...(sessionStarter ? { starter: sessionStarter } : {}),
+          })
+        : openProjectDraft(projectRef);
     }
   };
   const startScratch = async (): Promise<boolean> => {
@@ -249,6 +260,7 @@ export function DraftHeroHeadline({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
+      {starter ? <DraftStarterHeader starter={starter} /> : null}
       {hasResolvedProject && !isScratchDraft ? (
         <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
           {projectSelector}
@@ -277,6 +289,9 @@ export function DraftHeroHeadline({
           <span className="min-w-0 truncate">{gt`In group ${{ name: groupName }}`}</span>
         </p>
       )}
+      {starter && draftId ? (
+        <DraftStarterFields draftId={draftId} starter={starter} projectRef={activeProjectRef} />
+      ) : null}
     </div>
   );
 }

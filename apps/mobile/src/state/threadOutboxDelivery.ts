@@ -1299,8 +1299,11 @@ export function createThreadOutboxDelivery(): {
                   creation.group,
                   appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
                 ),
+                ...(creation.groupLead ? { groupLead: true } : {}),
               }
             : {}),
+          ...(creation.title === undefined ? {} : { title: creation.title }),
+          ...(creation.label === undefined ? {} : { label: creation.label }),
         },
         m,
       ),

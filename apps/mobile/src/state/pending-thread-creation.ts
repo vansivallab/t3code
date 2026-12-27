@@ -173,6 +173,6 @@ export function pendingThreadCreationShell(
   }
   return sharedPendingThreadCreationShell(
     { ...message, modelSelection, creation },
-    deriveUnsentThreadTitle(message, resolve),
+    creation.title ?? deriveUnsentThreadTitle(message, resolve),
   );
 }

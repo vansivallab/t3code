@@ -3,6 +3,7 @@ import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
+import { ThreadLabelBadge } from "../ThreadLabelBadge";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
@@ -1385,6 +1386,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (["top", "middle", "bottom"] as const).some((line) =>
       props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
+  const labelBadge =
+    thread.label?.badge && !isRenaming ? <ThreadLabelBadge badge={thread.label.badge} /> : null;
   const title = isRenaming ? (
     <ThreadRenameInput
       title={renamingTitle}
@@ -1743,6 +1746,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "title":
         return (
           <>
+            {labelBadge}
             {title}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
@@ -2015,6 +2019,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
             {draftIndicator}
+            {labelBadge}
             {title}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
@@ -2066,6 +2071,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       {/* The clock tells a wake time from an age at a glance. */}
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
+                    </span>
+                  ) : outline && thread.label?.text ? (
+                    // An outline row has no time; its agent's status line takes the slot.
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs">
+                      <span className="max-w-32 truncate text-secondary-label" dir="auto">
+                        {thread.label.text}
+                      </span>
+                      {topStatus ? (
+                        <TopStatusIcon icon={topStatus.icon} className={topStatus.className} />
+                      ) : null}
                     </span>
                   ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.

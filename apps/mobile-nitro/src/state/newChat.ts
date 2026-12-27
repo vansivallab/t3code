@@ -13,6 +13,9 @@ import type { OrchestrationMessageContext } from "@t3tools/contracts/composerCon
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadLabel } from "@t3tools/contracts/threadTags";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   type RuntimeMode,
@@ -39,6 +42,7 @@ import {
   moveDraftAttachments,
   readDraftAttachments,
   restoreDraftAttachments,
+  uploadAttachmentsForSend,
 } from "./composerAttachments.ts";
 import {
   clearComposerDraft,
@@ -66,7 +70,12 @@ import {
   startThreadOutbox,
   threadPendingMessageAtom,
 } from "./threadOutbox.ts";
-import { composerSettingsAtom, environmentProjects, environmentThreadShells } from "./threads.ts";
+import {
+  composerSettingsAtom,
+  environmentProjects,
+  environmentThreadShells,
+  threadEnvironment,
+} from "./threads.ts";
 
 /**
  * The new-thread draft, like apps/mobile's new-task flow: where it runs and on which branch. The
@@ -89,6 +98,22 @@ export type NewChatDraft = {
   readonly pullRequestReference?: string;
   /** The group the thread joins; it stays when the draft moves to another project. */
   readonly group?: ThreadGroup;
+  /** The skill role the thread starts as, and its field values. */
+  readonly starter?: NewChatStarter | undefined;
+};
+
+export type NewChatStarter = {
+  readonly skillName: string;
+  readonly values: Readonly<Record<string, string>>;
+};
+
+/** What a starter launch changes about the thread a new chat creates. */
+export type NewChatLaunch = {
+  readonly message: string;
+  readonly title: string;
+  readonly label: ThreadLabel | null;
+  /** A new group the thread heads. */
+  readonly group: ThreadGroup | null;
 };
 
 const freshDraft = (previous?: NewChatDraft): NewChatDraft => ({
@@ -448,11 +473,14 @@ export async function startNewChat(input: {
   readonly isGitRepo: boolean | null;
   /** A non-Git project folder whose tracked Git repositories can still get a worktree. */
   readonly tracksGitRepositories: boolean;
+  /** A starter's launch: its message replaces `text`, with a fixed title. */
+  readonly launch?: NewChatLaunch;
 }): Promise<
   | { readonly failure: string; readonly discardDraft?: boolean }
   | { readonly failure: null; readonly queued: boolean }
 > {
-  const { draft, text } = input;
+  const { draft, launch } = input;
+  const text = launch?.message ?? input.text;
   if (draft.environmentId === null || draft.projectId === null) {
     return { failure: mNow(msg("Choose a project first.")) };
   }
@@ -493,7 +521,7 @@ export async function startNewChat(input: {
     input.mentions?.records.length,
   );
   const records = [...(input.mentions?.records ?? []), ...(chips.context?.records ?? [])];
-  const title = newChatTitle(text, input.attachments);
+  const title = launch?.title ?? newChatTitle(text, input.attachments);
   const outcome = await enqueueNewChat({
     environmentId,
     threadId: draft.threadId,
@@ -504,7 +532,13 @@ export async function startNewChat(input: {
     ...(workspaceMode === "worktree" && draft.pullRequestReference
       ? { pullRequestReference: draft.pullRequestReference }
       : {}),
-    ...(draft.group ? { group: draft.group } : {}),
+    ...(launch?.group
+      ? { group: launch.group, groupLead: true }
+      : draft.group
+        ? { group: draft.group }
+        : {}),
+    ...(launch ? { fixedTitle: true } : {}),
+    ...(launch?.label ? { label: launch.label } : {}),
     attachments: input.attachments,
     title,
     modelSelection,
@@ -550,6 +584,54 @@ export async function startNewChat(input: {
     }
   }
   return { failure: null, queued: outcome.queued };
+}
+
+/**
+ * Sends a starter's message to the thread it routes to, as a queued follow-up there. Resolves
+ * with why it could not, or null once the server took it.
+ */
+export async function routeNewChat(input: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly text: string;
+  readonly attachments: ReadonlyArray<DraftAttachment>;
+  readonly mentions?: OrchestrationMessageContext | undefined;
+}): Promise<string | null> {
+  const shell = appAtomRegistry.get(
+    environmentThreadShells.threadShellAtom({
+      environmentId: input.environmentId,
+      threadId: input.threadId,
+    }),
+  );
+  if (shell === null) return mNow(msg("The thread to send this to is not loaded."));
+  const uploaded = await uploadAttachmentsForSend(input.environmentId, input.attachments);
+  if (uploaded._tag === "Failed") return uploaded.message;
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.startTurn,
+    {
+      environmentId: input.environmentId,
+      input: {
+        threadId: input.threadId,
+        message: {
+          messageId: MessageId.make(randomUUID()),
+          role: "user",
+          text: input.text,
+          attachments: uploaded.references,
+          ...(input.mentions ? { context: input.mentions } : {}),
+        },
+        runtimeMode: shell.runtimeMode,
+        interactionMode: shell.interactionMode,
+        dispatchMode: "queue",
+        createdAt: new Date().toISOString(),
+      },
+    },
+    { reportFailure: false },
+  );
+  return result._tag === "Success"
+    ? null
+    : (errorDisplayMessage(squashAtomCommandFailure(result), mNow) ??
+        mNow(msg("The message could not be sent.")));
 }
 
 /** Starts the next draft once the sent one has left the screen, so it never shows blank. */

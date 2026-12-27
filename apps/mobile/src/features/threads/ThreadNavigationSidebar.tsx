@@ -740,6 +740,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             newThreadDestinations={groupDestinationsOf(item.heading.group.id)}
             onNewThreadInGroup={props.onNewThreadInGroup}
             onToggle={toggleThreadGroup}
+            onOpenLead={handleSelectThread}
             pane="sidebar"
           />
         );

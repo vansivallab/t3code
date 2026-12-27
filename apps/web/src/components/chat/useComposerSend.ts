@@ -27,7 +27,7 @@ import {
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   ComposerContextRecord,
   ResponseContextRecord,
@@ -75,7 +75,7 @@ import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
-import { newMessageId, newThreadId } from "~/lib/utils";
+import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -123,8 +123,11 @@ import {
   composerDraftContentChanged,
   loadBalancingSendWarning,
   multipleModelSendBlock,
+  planStarterDraftSend,
   referencedThreadContexts,
+  starterLaunchThread,
 } from "./composerSend.logic";
+import { readEnvironmentThreadGroupsEnabled, readThreadShell } from "../../state/entities";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -1071,8 +1074,83 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const threadIdForSend = activeThread.id;
+    // A starter draft sends its rendered message: to a new thread with the role's title and
+    // label, or through an existing thread its route field picked.
+    const sendingStarter =
+      isLocalDraftThread && draftId !== null
+        ? useComposerDraftStore.getState().getDraftSession(draftId)?.starter
+        : undefined;
+    const starterPlan = sendingStarter
+      ? planStarterDraftSend({
+          starter: sendingStarter,
+          request: trimmed,
+          project: activeProject.title,
+          projectPath: activeProject.workspaceRoot,
+          baseBranch: activeThreadBranch ?? (readWorktreeBaseBranch(activeProject) || null),
+          threadTitle: (threadId) =>
+            readThreadShell(scopeThreadRef(environmentId, ThreadId.make(threadId)))?.title,
+        })
+      : null;
+    if (starterPlan?.kind === "missing-fields") {
+      setThreadError(
+        threadIdForSend,
+        m(msg`Fill in ${{ fields: starterPlan.fields.join(", ") }} above the composer, then send.`),
+      );
+      return;
+    }
+    if (starterPlan?.kind === "missing-request") {
+      setThreadError(threadIdForSend, m(msg("Write the request in the composer, then send.")));
+      return;
+    }
+    if (starterPlan?.kind === "route") {
+      if (!composerHoldsOnlyText) {
+        setThreadError(
+          threadIdForSend,
+          m(msg("Only text goes to another thread. Remove attachments and context, then send.")),
+        );
+        return;
+      }
+      const routeRef = scopeThreadRef(environmentId, ThreadId.make(starterPlan.threadId));
+      const routeThread = readThreadShell(routeRef);
+      sendInFlightRef.current = true;
+      const routed = await startThreadTurn({
+        environmentId,
+        input: {
+          threadId: routeRef.threadId,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: starterPlan.message,
+            attachments: [],
+          },
+          runtimeMode: routeThread?.runtimeMode ?? runtimeMode,
+          interactionMode: routeThread?.interactionMode ?? DEFAULT_INTERACTION_MODE,
+          dispatchMode: "queue",
+        },
+      }).finally(() => {
+        sendInFlightRef.current = false;
+      });
+      if (routed._tag === "Failure") {
+        setThreadError(
+          threadIdForSend,
+          m(msg`Could not send to ${{ thread: routeThread?.title ?? starterPlan.threadId }}.`),
+        );
+        return;
+      }
+      await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(routeRef) });
+      if (draftId !== null) useComposerDraftStore.getState().clearDraftThread(draftId);
+      return;
+    }
+    const starterLaunch =
+      starterPlan?.kind === "launch"
+        ? starterLaunchThread(
+            starterPlan,
+            readEnvironmentThreadGroupsEnabled(environmentId),
+            randomUUID,
+          )
+        : null;
     const sendSnapshot = snapshotComposerSend({
-      prompt: promptForSend,
+      prompt: starterPlan?.kind === "launch" ? starterPlan.message : promptForSend,
       images: composerImages,
       files: composerFiles,
       terminalContexts: composerTerminalContexts,
@@ -1607,7 +1685,7 @@ export function useComposerSend(input: ComposerSendInput) {
     clearComposerDraftContent(composerDraftTarget, { keepSavedUntil: messageSent.promise });
     writeToEditor("");
 
-    const title = deriveComposerSendTitle(sendSnapshot, m);
+    const title = starterLaunch?.title ?? deriveComposerSendTitle(sendSnapshot, m);
     const threadCreateModelSelection = createModelSelection(
       ctxSelectedModelSelection.instanceId,
       ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
@@ -1690,7 +1768,12 @@ export function useComposerSend(input: ComposerSendInput) {
                       branch: activeThreadBranch,
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
-                      ...(sendGroup ? { group: sendGroup } : {}),
+                      ...(starterLaunch?.group
+                        ? { group: starterLaunch.group, groupLead: true }
+                        : sendGroup
+                          ? { group: sendGroup }
+                          : {}),
+                      ...(starterLaunch?.label ? { label: starterLaunch.label } : {}),
                     },
                   }
                 : {
@@ -1746,7 +1829,8 @@ export function useComposerSend(input: ComposerSendInput) {
             }),
           },
           modelSelection: ctxSelectedModelSelection,
-          titleSeed: title,
+          // A starter's title is fixed; others are generated from this seed.
+          ...(starterLaunch ? {} : { titleSeed: title }),
           runtimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
           dispatchMode: turnDispatchMode,

@@ -86,6 +86,7 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  UserRoundPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -170,6 +171,9 @@ import {
   threadHasStarted,
 } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
+import { openThreadStarterDraft } from "../lib/threadStarterDraft";
+import { ThreadLabelBadge } from "./ThreadLabelBadge";
+import { useThreadStarterOptions } from "./ThreadStarterSkills";
 import {
   appendBrowsePathSegment,
   findProjectByPath,
@@ -728,6 +732,8 @@ function OpenCommandPaletteDialog(props: {
     defaultProjectRef,
     handleNewThread,
   });
+  // The palette lists the folder's skills as already scanned; the New thread menu asks for a scan.
+  const threadStarters = useThreadStarterOptions(contextualProjectRef);
   const providersByEnvironment = useEnvironmentProviders();
   const connectedEnvironmentIds = new Set(
     environments.flatMap(({ connection, environmentId }) =>
@@ -1573,6 +1579,35 @@ function OpenCommandPaletteDialog(props: {
       addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
       groups: [{ value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems }],
     });
+  }
+
+  if (contextualProjectRef !== null) {
+    for (const option of threadStarters) {
+      actionItems.push({
+        kind: "action",
+        value: `action:new-starter:${option.skillName}`,
+        searchTerms: [
+          "new",
+          "role",
+          option.starter.label,
+          option.skillName,
+          ...(option.starter.badge ? [option.starter.badge] : []),
+        ],
+        title: gt`New ${{ role: option.starter.label }}…`,
+        ...(option.starter.description ? { description: option.starter.description } : {}),
+        icon: <UserRoundPlusIcon className={ITEM_ICON_CLASS} />,
+        ...(option.starter.badge
+          ? { titleTrailingContent: <ThreadLabelBadge badge={option.starter.badge} /> }
+          : {}),
+        run: async () => {
+          await openThreadStarterDraft(
+            handleNewThread,
+            readNewThreadProjectRef(contextualProjectRef),
+            option,
+          );
+        },
+      });
+    }
   }
 
   if (scratchTargetEnvironmentId !== null) {

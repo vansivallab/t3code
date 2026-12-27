@@ -3,6 +3,7 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadLabel } from "@t3tools/contracts/threadTags";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   deriveThreadTitleSeed,
@@ -37,16 +38,25 @@ export interface ProjectThreadStartTurnSpec {
   readonly worktreeRepositories?: ReadonlyArray<string>;
   /** The group the new thread starts in. */
   readonly group?: ThreadGroup;
+  /** The new thread heads `group`. */
+  readonly groupLead?: boolean;
+  /** A fixed title: the thread starts with it and no title is generated. */
+  readonly title?: string;
+  readonly label?: ThreadLabel;
 }
 
 export function buildProjectThreadStartTurnInput(
   spec: ProjectThreadStartTurnSpec,
   resolve: MessageResolver = mSource,
 ) {
-  const title = deriveThreadTitleSeed(
-    { text: spec.titleText ?? spec.text, attachments: spec.uploadedAttachments },
-    resolve,
-  );
+  const titleSeed =
+    spec.title === undefined
+      ? deriveThreadTitleSeed(
+          { text: spec.titleText ?? spec.text, attachments: spec.uploadedAttachments },
+          resolve,
+        )
+      : undefined;
+  const title = spec.title ?? titleSeed ?? "";
   const isWorktree = spec.workspaceMode === "worktree";
   return {
     commandId: CommandId.make(spec.commandId),
@@ -60,7 +70,7 @@ export function buildProjectThreadStartTurnInput(
       attachments: spec.uploadedAttachments,
     },
     modelSelection: spec.modelSelection,
-    titleSeed: title,
+    ...(titleSeed === undefined ? {} : { titleSeed }),
     runtimeMode: spec.runtimeMode,
     interactionMode: spec.interactionMode,
     bootstrap: {
@@ -74,6 +84,8 @@ export function buildProjectThreadStartTurnInput(
         worktreePath: isWorktree ? null : spec.worktreePath,
         createdAt: spec.createdAt,
         ...(spec.group ? { group: spec.group } : {}),
+        ...(spec.group && spec.groupLead ? { groupLead: true } : {}),
+        ...(spec.label ? { label: spec.label } : {}),
       },
       ...(isWorktree
         ? {

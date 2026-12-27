@@ -1,6 +1,7 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  threadGroupLead,
   threadGroupPinnable,
   threadGroupPullRequestCount,
   threadGroups,
@@ -20,14 +21,14 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
@@ -59,8 +60,10 @@ import {
   SIDEBAR_SORTABLE_DRAG_ENABLED,
   SnoozeWakeLabel,
   TopStatusIcon,
+  resolveSidebarThreadStatus,
   resolveThreadStatusPresentation,
 } from "./SidebarThreadRow";
+import { ThreadLabelBadge } from "../ThreadLabelBadge";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -81,6 +84,10 @@ interface Outline {
   readonly id: string;
   readonly group: ThreadGroup;
   readonly members: readonly Thread[];
+  /** The member shown as the heading. It gets no row of its own. */
+  readonly lead: Thread | undefined;
+  /** The members listed under the heading: every member but the lead. */
+  readonly rows: readonly Thread[];
   /** The Settled page lists only some of the group's loaded settled threads. */
   readonly partial: boolean;
   readonly section: SidebarSection;
@@ -164,11 +171,14 @@ function sidebarOutlines(
       const id = `group:${section}:${groupId}`;
       const group = members[0]!.group!;
       const icon = groupIcons.get(groupId);
+      const lead = threadGroupLead(members);
       const outline = {
         id,
         group: icon ? { ...group, icon } : group,
         section,
         members,
+        lead,
+        rows: lead ? members.filter((member) => member !== lead) : members,
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
@@ -264,9 +274,13 @@ export function SidebarThreadGroup(props: {
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
   tint: ProjectIconColor | undefined;
+  /** The open thread is the group's lead. */
+  leadSelected: boolean;
+  /** Opens the lead, as a click on its row would. */
+  onOpenLead: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
-  const { group, active, collapsed, members, id, section } = props.outline;
+  const { group, active, collapsed, members, id, section, lead, rows } = props.outline;
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   const m = useMessages();
@@ -315,12 +329,26 @@ export function SidebarThreadGroup(props: {
   const localLastVisitedAtById = useUiStateStore((state) =>
     collapsed ? state.threadLastVisitedAtById : null,
   );
+  const leadKey = lead ? scopedThreadKey(scopeThreadRef(lead.environmentId, lead.id)) : null;
+  // Expanded, a lead heading shows the lead's own status; its members show theirs on their rows.
+  const leadLocalLastVisitedAt = useUiStateStore((state) =>
+    leadKey === null || collapsed ? undefined : state.threadLastVisitedAtById[leadKey],
+  );
   const headingStatus = localLastVisitedAtById
     ? resolveHeadingStatus(members, localLastVisitedAtById)
     : null;
   const status = headingStatus
     ? resolveThreadStatusPresentation(gt, { ...headingStatus, woke: false })
-    : null;
+    : lead && !collapsed
+      ? resolveSidebarThreadStatus(
+          lead,
+          resolveThreadLastVisitedAt(lead.lastVisitedAt, leadLocalLastVisitedAt),
+          null,
+          gt,
+        ).topStatus
+      : null;
+  const headingName = lead?.title ?? group.name;
+  const headingCount = lead ? rows.length : members.length;
   const pullRequestCount = threadGroupPullRequestCount(members);
   const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -329,6 +357,27 @@ export function SidebarThreadGroup(props: {
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
   const [cutOffName, setCutOffName] = useState<string | null>(null);
+  const headingNameNode = (
+    <SharedTooltipTrigger
+      render={
+        <span
+          ref={(name) => {
+            if (name === null) return;
+            return observeResize(name, () =>
+              setCutOffName(name.scrollWidth > name.clientWidth ? headingName : null),
+            );
+          }}
+          className="min-w-0 flex-1 truncate"
+          dir={textDirection(headingName)}
+        />
+      }
+      label={headingName}
+      align="start"
+      disabled={cutOffName !== headingName || isDragging || menuOpen}
+    >
+      {headingName}
+    </SharedTooltipTrigger>
+  );
   const dragging = isDragging && !props.contextDrag;
   const offset = dragging ? (transform?.y ?? 0) : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the lifted heading's offset to its member rows, so they move in the same frame
@@ -350,11 +399,12 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
+        "group/thread-group relative flex shrink-0 list-none items-center pt-1",
+        lead?.label?.text ? "h-11" : "h-9",
         props.tint &&
           cn(
             "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
-            collapsed && "before:rounded-b-md",
+            (collapsed || rows.length === 0) && "before:rounded-b-md",
             projectIconTintClassName(props.tint),
           ),
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
@@ -382,45 +432,69 @@ export function SidebarThreadGroup(props: {
         setMenuOpen(true);
       }}
     >
+      {lead ? (
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-label={
+            collapsed
+              ? gt`Show threads in ${{ name: group.name }}`
+              : gt`Hide threads in ${{ name: group.name }}`
+          }
+          onClick={props.onToggle}
+          className="flex h-full w-5 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ChevronDownIcon
+            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+          />
+        </button>
+      ) : null}
       <button
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
           section === "active" || section === "pinned" ? undefined : `shelf:${section}`
         }
-        aria-expanded={!collapsed}
-        onClick={props.onToggle}
+        // A lead heading opens its thread; its chevron folds the group.
+        {...(lead
+          ? {
+              "aria-current": props.leadSelected ? ("page" as const) : undefined,
+              onClick: (event: ReactMouseEvent) =>
+                props.onOpenLead(event, scopeThreadRef(lead.environmentId, lead.id)),
+            }
+          : { "aria-expanded": !collapsed, onClick: props.onToggle })}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          active
-            ? "text-sidebar-foreground"
-            : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          lead ? "ps-1" : "ps-1.5",
+          props.leadSelected
+            ? "bg-sidebar-row-active text-sidebar-foreground"
+            : active
+              ? "text-sidebar-foreground hover:bg-sidebar-row-hover"
+              : "text-sidebar-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
         )}
       >
-        <ChevronDownIcon
-          className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
-        />
+        {lead ? null : (
+          <ChevronDownIcon
+            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+          />
+        )}
         {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
-        <SharedTooltipTrigger
-          render={
-            <span
-              ref={(name) => {
-                if (name === null) return;
-                return observeResize(name, () =>
-                  setCutOffName(name.scrollWidth > name.clientWidth ? group.name : null),
-                );
-              }}
-              className="min-w-0 flex-1 truncate"
-              dir={textDirection(group.name)}
-            />
-          }
-          label={group.name}
-          align="start"
-          disabled={cutOffName !== group.name || isDragging || menuOpen}
-        >
-          {group.name}
-        </SharedTooltipTrigger>
+        {lead ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 items-center gap-1.5">
+              {lead.label?.badge ? <ThreadLabelBadge badge={lead.label.badge} /> : null}
+              {headingNameNode}
+            </span>
+            {lead.label?.text ? (
+              <span className="truncate text-xs font-normal text-secondary-label" dir="auto">
+                {lead.label.text}
+              </span>
+            ) : null}
+          </span>
+        ) : (
+          headingNameNode
+        )}
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
             <ClockIcon className="size-3" />
@@ -448,12 +522,12 @@ export function SidebarThreadGroup(props: {
               />
               <span className="sr-only">{status.label}</span>
             </>
-          ) : (
+          ) : headingCount > 0 ? (
             <>
-              {members.length}
+              {headingCount}
               {props.outline.partial ? "+" : null}
             </>
-          )}
+          ) : null}
         </span>
       </button>
       <Menu
