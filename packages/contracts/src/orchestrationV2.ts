@@ -53,7 +53,7 @@ import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
-import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
+import { StoredThreadLabel, StoredThreadTags, ThreadLabel, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
 import {
@@ -671,6 +671,10 @@ export const OrchestrationV2AppThread = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  /** The thread heads its group: the sidebar shows it as the group's heading. Absent from older servers. */
+  groupLead: Schema.optional(Schema.Boolean),
+  /** Role chip and status line the thread's agent sets. Absent from older servers. */
+  label: Schema.optional(StoredThreadLabel),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   /** When the last result before the latest quiet scheduled runs came in. Read only while `latestRunQuiet`. */
@@ -2894,6 +2898,10 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  /** The thread heads its group: the sidebar shows it as the group's heading. Absent from older servers. */
+  groupLead: Schema.optional(Schema.Boolean),
+  /** Role chip and status line the thread's agent sets. Absent from older servers. */
+  label: Schema.optional(StoredThreadLabel),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   /** The result a quiet latest run leaves unread. Absent from older servers. */
@@ -2996,6 +3004,8 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
+  groupLead: OrchestrationV2ThreadShell.fields.groupLead,
+  label: OrchestrationV2ThreadShell.fields.label,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastResultAt: OrchestrationV2ThreadShell.fields.lastResultAt,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
@@ -3691,6 +3701,9 @@ export const OrchestrationV2Command = Schema.Union([
     ),
     /** The group the new thread starts in. Ignored while Thread groups is off. */
     group: Schema.optional(ThreadGroup),
+    /** The new thread heads `group`. Absent from older clients. */
+    groupLead: Schema.optional(Schema.Boolean),
+    label: Schema.optional(ThreadLabel),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
@@ -3822,6 +3835,15 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     group: Schema.NullOr(ThreadGroup),
     expectedGroup: Schema.optional(Schema.NullOr(ThreadGroup)),
+    /** Make the thread its group's heading (true) or a member (false). Absent keeps it; leaving a group clears it. */
+    lead: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    /** Sets (object) or clears (null) the role chip and status line on the thread's sidebar row. */
+    type: Schema.Literal("thread.label.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    label: Schema.NullOr(ThreadLabel),
   }),
   Schema.Struct({
     /** Replaces the thread's tool switches; the next turn starts a session with them. */
@@ -4669,6 +4691,10 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   ]),
   /** The group a new thread starts in. Ignored for an existing thread or while Thread groups is off. */
   group: Schema.optional(ThreadGroup),
+  /** The new thread heads `group`. Ignored for an existing thread. */
+  groupLead: Schema.optional(Schema.Boolean),
+  /** Role chip and status line for the new thread's sidebar row. Ignored for an existing thread. */
+  label: Schema.optional(ThreadLabel),
   initialMessage: Schema.optional(
     Schema.Struct({
       messageId: Schema.optional(MessageId),

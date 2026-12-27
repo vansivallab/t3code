@@ -3452,6 +3452,53 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* setGroup("lifecycle-group-no-icon", group);
       const groupedShell = shellOf(yield* orchestrator.getShellSnapshot());
       assert.deepEqual(groupedShell.group, group);
+      // A lead heads its group; staying in the group keeps it, and leaving the group ends it.
+      yield* orchestrator.dispatch({
+        type: "thread.group.set",
+        commandId: CommandId.make("lifecycle-group-lead"),
+        threadId,
+        group,
+        expectedGroup: group,
+        lead: true,
+      });
+      assert.isTrue(shellOf(yield* orchestrator.getShellSnapshot()).groupLead);
+      yield* orchestrator.dispatch({
+        type: "thread.group.set",
+        commandId: CommandId.make("lifecycle-group-lead-rename"),
+        threadId,
+        group: { ...group, name: "Remote work, renamed" },
+        expectedGroup: group,
+      });
+      assert.isTrue(shellOf(yield* orchestrator.getShellSnapshot()).groupLead);
+      yield* orchestrator.dispatch({
+        type: "thread.group.set",
+        commandId: CommandId.make("lifecycle-group-lead-back"),
+        threadId,
+        group,
+        lead: false,
+      });
+      assert.isUndefined(shellOf(yield* orchestrator.getShellSnapshot()).groupLead);
+      // A label is organization, not activity: it never moves the thread, and null clears it.
+      const label = { badge: "PM", text: "2 of 4 merged" };
+      const setLabel = (commandId: string, value: typeof label | null) =>
+        orchestrator.dispatch({
+          type: "thread.label.set",
+          commandId: CommandId.make(commandId),
+          threadId,
+          label: value,
+        });
+      yield* setLabel("lifecycle-label", label);
+      const labelledShell = shellOf(yield* orchestrator.getShellSnapshot());
+      assert.deepEqual(labelledShell.label, label);
+      assert.equal(
+        DateTime.toEpochMillis(labelledShell.updatedAt),
+        DateTime.toEpochMillis(taggedShell.updatedAt),
+      );
+      const labelSequence = (yield* orchestrator.getShellSnapshot()).snapshotSequence;
+      yield* setLabel("lifecycle-same-label", { ...label });
+      assert.equal((yield* orchestrator.getShellSnapshot()).snapshotSequence, labelSequence);
+      yield* setLabel("lifecycle-label-clear", null);
+      assert.isUndefined(shellOf(yield* orchestrator.getShellSnapshot()).label);
       assert.equal(
         DateTime.toEpochMillis(groupedShell.updatedAt),
         DateTime.toEpochMillis(taggedShell.updatedAt),

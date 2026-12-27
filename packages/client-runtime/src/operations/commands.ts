@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
+import type { ThreadLabel } from "@t3tools/contracts/threadTags";
 import type { ThreadToolOverrides } from "@t3tools/contracts/agentTools";
 import {
   CommandId,
@@ -194,6 +195,9 @@ interface StartThreadBootstrap {
     readonly createdAt: string;
     /** The group the new thread starts in. */
     readonly group?: ThreadGroup;
+    /** The new thread heads `group`. */
+    readonly groupLead?: boolean;
+    readonly label?: ThreadLabel;
   };
   /**
    * Avoids a round trip to fetch thread metadata when preparing a worktree for a loaded thread.
@@ -960,6 +964,8 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       interactionMode: input.interactionMode,
       workspaceStrategy,
       ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),
+      ...(bootstrap?.groupLead === true ? { groupLead: true } : {}),
+      ...(bootstrap?.label === undefined ? {} : { label: bootstrap.label }),
       initialMessage: {
         messageId: input.message.messageId,
         text: input.message.text,

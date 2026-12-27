@@ -34,6 +34,16 @@ export function threadGroups<T extends Grouped>(threads: readonly T[]) {
   return groups;
 }
 
+/**
+ * The member shown as its group's heading: the first, in the order given, that leads. Groups
+ * without one keep a plain heading.
+ */
+export function threadGroupLead<T extends { readonly groupLead?: boolean }>(
+  members: readonly T[],
+): T | undefined {
+  return members.find((member) => member.groupLead === true);
+}
+
 // Each block takes its highest member's position in the shelf order. With `groupsFirst`, the
 // blocks keep that order but list before every ungrouped thread. Pinned keeps the order of its
 // pins, and Settled the order it pages in, so neither asks for it.

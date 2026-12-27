@@ -45,6 +45,7 @@ import {
   decodeSparseServerSettings,
 } from "./settings.ts";
 import { DesktopUpdateChannelSchema } from "./ipc.ts";
+import { ThreadStarter } from "./threadStarter.ts";
 
 const KeybindingsMalformedConfigIssue = Schema.Struct({
   kind: Schema.Literal("keybindings.malformed-config"),
@@ -152,6 +153,8 @@ export const ServerProviderSkill = Schema.Struct({
   userInvocationOnly: Schema.optional(Schema.Boolean),
   /** Claude user-invocable:false: only agents can invoke; composers must hide the slash command. */
   userInvocable: Schema.optional(Schema.Boolean),
+  /** A role New thread can start, from the skill's `t3-starter.json`. Absent from older servers. */
+  starter: Schema.optional(ThreadStarter),
 });
 export type ServerProviderSkill = typeof ServerProviderSkill.Type;
 
