@@ -4,6 +4,8 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
+import { desktopNamespaceLabel } from "@t3tools/shared/desktopNamespace";
+
 export class DesktopUserDataInitializationError extends Schema.TaggedError<DesktopUserDataInitializationError>()(
   "DesktopUserDataInitializationError",
   {
@@ -36,6 +38,7 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     readonly appDataDirectory: string;
     readonly userDataDirectoryOverride?: string | undefined;
     readonly isDevelopment: boolean;
+    readonly namespace?: string | undefined;
     readonly platform: NodeJS.Platform;
   }) {
     const fs = yield* FileSystem.FileSystem;
@@ -45,7 +48,12 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     }
     const names = input.isDevelopment
       ? { current: "t3code-dev", legacy: "T3 Code (Dev)" }
-      : { current: "t3code-v2", legacy: "T3 Code (Alpha)" };
+      : input.namespace !== undefined
+        ? {
+            current: `t3code-${input.namespace}`,
+            legacy: `T3 Code (${desktopNamespaceLabel(input.namespace)})`,
+          }
+        : { current: "t3code-v2", legacy: "T3 Code (Alpha)" };
     const destinationPath = path.join(input.appDataDirectory, names.current);
     const legacyPath = path.join(input.appDataDirectory, names.legacy);
     const inspect = (resourcePath: string) =>

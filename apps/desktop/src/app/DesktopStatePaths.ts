@@ -1,3 +1,4 @@
+import { withDesktopNamespace } from "@t3tools/shared/desktopNamespace";
 import * as Option from "effect/Option";
 
 export type JoinPath = (first: string, ...segments: string[]) => string;
@@ -12,11 +13,13 @@ function normalizeConfiguredBaseDir(t3Home: Option.Option<string>): Option.Optio
 
 export function resolveDesktopBaseDir(input: {
   readonly homeDirectory: string;
+  readonly namespace?: string | undefined;
   readonly joinPath: JoinPath;
   readonly t3Home: Option.Option<string>;
 }): string {
+  // A separate home, not a subdirectory: the server assumes <home>/userdata throughout.
   return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), () =>
-    input.joinPath(input.homeDirectory, ".t3"),
+    input.joinPath(input.homeDirectory, withDesktopNamespace(".t3", input.namespace)),
   );
 }
 
