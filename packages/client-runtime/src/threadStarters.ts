@@ -31,6 +31,36 @@ export interface ThreadStarterCandidate {
   readonly archived?: boolean;
 }
 
+/** Candidates from the threads a client already lists. */
+export function threadStarterCandidates(
+  threads: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly projectId: string | null;
+    readonly label?: ThreadLabel | null;
+    readonly archivedAt?: string | null;
+  }>,
+): ReadonlyArray<ThreadStarterCandidate> {
+  return threads.map((thread) => ({
+    threadId: thread.id,
+    title: thread.title,
+    projectId: thread.projectId,
+    label: thread.label ?? null,
+    archived: thread.archivedAt != null,
+  }));
+}
+
+/** Live threads whose label badge matches, such as the dispatcher New thread can open. */
+export function threadsWithBadge(
+  candidates: ReadonlyArray<ThreadStarterCandidate>,
+  badge: string,
+): ReadonlyArray<ThreadStarterCandidate> {
+  const wanted = badge.toLowerCase();
+  return candidates.filter(
+    (candidate) => candidate.archived !== true && candidate.label?.badge?.toLowerCase() === wanted,
+  );
+}
+
 /** Threads a `thread` field offers: same badge, not archived, and the draft's project if asked. */
 export function threadStarterChoices(
   field: ThreadStarterField,
