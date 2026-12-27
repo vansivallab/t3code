@@ -1,6 +1,6 @@
 # Dispatcher → Project Manager → Feature Manager on T3 Code
 
-Status: draft plan, not started. Lives in `.plans/` (gitignored) on purpose — AGENTS.md keeps plans out of commits.
+Status: Phase 0 built. Committed to this fork on purpose (with `git add -f`, since `.plans/` is gitignored upstream).
 
 ## Goal
 
@@ -77,8 +77,8 @@ Single-feature work skips the PM: the dispatcher launches an FM directly, or han
 1. **Review the request.** Restate it, read the code it touches and the repo's guidance, and launch an investigation for any unknown that could change the plan.
 2. **Propose an implementation and options.** The plan template (`fleet-project-manager/templates/plan.md`) has these sections: what exists, two or three options with trade-offs, a recommendation, the design, the feature list (dependencies, parallel-safe, done criteria), pool cap and stacking.
 3. **I iterate on it.** I comment and pick an option; the PM revises until I approve. Nothing launches before approval.
-4. **Hand out work.** The approved plan is stored on the tracker's root item (`write-plan`). Each feature item carries its slice of the design, and the dispatch rule hands features to FMs.
-5. **Sometimes commit the plan** as `.plans/<project>.md` at the repo root, through a small PR. This happens when I ask, or when the PM suggests it and I agree, and only if the repo allows committed plans (t3code doesn't).
+4. **Hand out work.** The approved plan is pushed to the repo as `.plans/<project>.md` on the default branch. Each feature item carries its slice of the design, and the dispatch rule hands features to FMs.
+5. **Keep the plan current, then clean it up.** The PM is the only one who edits the plan, using plan-only commits pushed straight to the default branch (after a one-time OK from me; otherwise a PR). FMs re-read it from `origin/<default>`. After each feature merges, the PM checks it off with its PR and records what was built differently or learned. When the project ends, the PM writes an outcome section, then deletes the file. The final version stays in git history.
 
 **Feature manager: brief → merged PR.**
 
@@ -464,14 +464,14 @@ firstmate is MIT-licensed. Where we copy text from it, keep its copyright and li
 
 **Built 2026-12-24.** Skills live in this repo under `skills/fleet-*`. Install by symlinking them into `~/.claude/skills/` and `~/.agents/skills/` (see `docs/user/fleet.md`):
 
-| Skill                   | Role                                                                                                                                                                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fleet-dispatcher`      | Dispatcher thread: routing ladder, launching PMs/FMs/investigations, grouping, scheduled pass, talking to me, `~/.fleet/` home (guidance, registry, log, state, reports)                                                            |
-| `fleet-project-manager` | PM: tracker choice, request review → options → iterate → approved plan (`templates/plan.md`, optional `.plans/` commit), parallel-safe check, dispatch rule, launching and reusing FMs, ping handling, replanning, retiring         |
-| `fleet-feature-manager` | FM: understand → design → parallel implement/tests/QA plan → verify → PR (`references/code-guidelines.md`), brief fields, branch per feature in one worktree, PR + watch, pings, jump-in rule, notes, next feature, standalone mode |
-| `fleet-trackers`        | Tracker-neutral operations (incl. `read-plan`/`write-plan`) plus `trackers/beads.md` and `trackers/github.md`                                                                                                                       |
-| `fleet-investigate`     | Launching investigations, and being one: rules, diagnostic procedure, report, promotion (adapted from firstmate, license kept)                                                                                                      |
-| `fleet-catch-up`        | "While you were away" brief from records, fixed order, scheduled start-of-day run                                                                                                                                                   |
+| Skill                   | Role                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fleet-dispatcher`      | Dispatcher thread: routing ladder, launching PMs/FMs/investigations, grouping, scheduled pass, talking to me, `~/.fleet/` home (guidance, registry, log, state, reports)                                                                                                             |
+| `fleet-project-manager` | PM: tracker choice, request review → options → iterate → approved plan (`templates/plan.md`) pushed to `.plans/<project>.md`, kept current per feature, removed at project close, parallel-safe check, dispatch rule, launching and reusing FMs, ping handling, replanning, retiring |
+| `fleet-feature-manager` | FM: understand → design → parallel implement/tests/QA plan → verify → PR (`references/code-guidelines.md`), brief fields, branch per feature in one worktree, PR + watch, pings, jump-in rule, notes, next feature, standalone mode                                                  |
+| `fleet-trackers`        | Tracker-neutral operations plus `trackers/beads.md` and `trackers/github.md`                                                                                                                                                                                                         |
+| `fleet-investigate`     | Launching investigations, and being one: rules, diagnostic procedure, report, promotion (adapted from firstmate, license kept)                                                                                                                                                       |
+| `fleet-catch-up`        | "While you were away" brief from records, fixed order, scheduled start-of-day run                                                                                                                                                                                                    |
 
 Defaults chosen while building (change in `~/.fleet/guidance.md`):
 

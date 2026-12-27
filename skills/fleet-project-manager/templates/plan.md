@@ -35,9 +35,15 @@ tracker: <beads|github> root=<root item>
 
 ## Features
 
-| id     | feature | depends on | parallel-safe with | done when |
-| ------ | ------- | ---------- | ------------------ | --------- |
-| <item> | <…>     | <…>        | <…>                | <…>       |
+| done | id     | feature | depends on | parallel-safe with | done when | PR  |
+| ---- | ------ | ------- | ---------- | ------------------ | --------- | --- |
+| [ ]  | <item> | <…>     | <…>        | <…>                | <…>       |     |
+
+Mark `[x]` and add the PR when a feature merges; strike through dropped ones and say why in the change log.
+
+## Built differently / learned
+
+<per feature, anything that was built differently from this plan, or discovered while building, that later features or future readers need to know>
 
 ## Open questions
 

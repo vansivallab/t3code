@@ -9,7 +9,7 @@ item: <feature item id>
 pm-thread: <thread id of the PM, or of the dispatcher for a standalone feature>
 base: <origin/main>
 branch: <fleet/<item>-<slug>>
-plan: <"root item" (read with read-plan), plus .plans/<project>.md or the plan PR if committed; "none" for a standalone feature>
+plan: <.plans/<project>.md (read from origin/<default>), or "none" for a standalone feature>
 notes-from: <fm-name whose notes to read first, or none>
 may-start-before-merge: <yes|no>
 

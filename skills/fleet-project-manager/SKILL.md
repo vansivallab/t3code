@@ -18,7 +18,7 @@ Your brief (from the dispatcher, or the user starting you directly) names the pr
 1. Ask the user: **"Task tracking: Beads (default) or GitHub Issues?"** If they don't care, use Beads.
 2. GitHub only: ask which repo holds the issues (default: the project's `origin`). Check `gh repo view <repo> --json visibility`. If public, say plainly that the roadmap, decisions and questions will be public, and suggest a private tracker repo. Proceed only with their OK.
 3. Beads only: check `bd --version`. If missing, ask the user to install it, or switch to GitHub.
-4. Run `setup-project`. Record in the root item: tracker, repo, project, your thread id.
+4. Run `setup-project`. Record in the root item: tracker, repo, project, your thread id, and the plan path `.plans/<project>.md`.
 5. Ping the dispatcher (if your brief has `dispatcher-thread`): `[PM <project> → dispatcher] setup tracker=<…> root=<…> repo=<…>`.
 
 The tracker never changes mid-project. If it must, migrate open items and `log-decision` on the root.
@@ -51,17 +51,47 @@ The user comments, pushes back, picks an option, changes scope. Revise the plan 
 
 ### 2d. Record the approved plan
 
-1. Set the plan's status to `approved <date>` and `write-plan`. The root item holds the canonical plan, so every FM reads the same one.
+1. Set the plan's status to `approved <date>` and push it to the repo (section 3). The committed `.plans/<project>.md` on the default branch is the one plan everyone reads.
 2. `create-feature` for each feature, `add-dependency` for each dependency, and a decision-log entry on the root with the chosen option, pool cap, stacking rule and parallel-safe notes. Each feature's description carries its slice of the design: what it builds, the files or areas it owns, the shared interfaces it must honor.
 3. `set-status ready` for the approved features, then run the dispatch rule.
 
-### 2e. Commit the plan to the repo (sometimes)
+## 3. The plan in the repo
 
-Also commit the plan as `.plans/<project>.md` at the repo root when the user asks, or when you recommend it and they agree: typically for large projects, or when future contributors will need the reasoning. First check the repo's guidance: if it says not to commit plans, tell the user and commit only if they confirm. If `.plans/` is gitignored, add the file with `git add -f`. To commit it, make a separate checkout next to the project (`git worktree add ../<repo>-<project>-plan -b fleet/<project>-plan origin/<default>`), add the file, push, open a small PR, then remove the checkout. Never commit on the default branch in your root checkout. Every FM brief names the plan (`plan:`): the root item, plus the `.plans/` path or PR if committed.
+The plan always lives in the repo at `.plans/<project>.md`, on the default branch, so every FM reads the same version and can refresh it with `git fetch origin && git show origin/<default>:.plans/<project>.md`. You are the only one who edits it; FMs never change it in their feature branches.
 
-When the plan changes later, `write-plan`, update the committed copy if there is one, and tell the FMs it affects (see Replanning).
+### Your plan checkout
 
-## 3. Dispatch rule
+Keep a checkout just for plan commits, separate from your root checkout and from every FM worktree. Create it once, next to the project:
+
+```sh
+git -C <project root> fetch origin
+git -C <project root> worktree add --detach ../<repo>-plan-<project> origin/<default>
+```
+
+### Pushing a plan change
+
+Plan commits contain only the plan file and go straight to the default branch, so FMs see them without waiting for a review.
+
+1. Before the first push, ask the user once: "May I push plan-only commits directly to `<default>`?" Log the answer on the root. If they say no, use a PR for each plan change instead (step 5).
+2. In the plan checkout: `git fetch origin && git checkout --detach origin/<default>`.
+3. Write the file. The first time, `git add -f .plans/<project>.md` (many repos gitignore `.plans/`; once tracked, later changes are picked up normally).
+4. `git commit -m "docs(plan): <project> — <what changed>"` and `git push origin HEAD:<default>`. If the push is rejected because the branch moved, fetch, `git rebase origin/<default>`, and push again.
+5. If the push is refused by branch protection (or the user said no in step 1): push to `fleet/<project>-plan` instead, open a PR, ask the user to merge it, and tell FMs once it lands.
+6. Log on the root: `plan updated <commit or PR>: <one line>`.
+
+If the repo's own guidance says not to commit plans, point that out to the user when you first push; their answer decides.
+
+### Keeping the plan current
+
+Update the plan, and push it, whenever:
+
+- **an FM finishes a feature** (`done ready-for-next`): mark the feature done in the Features table with its PR, note anything that was built differently from the plan or turned up along the way (new risks, interface changes, follow-up work), and adjust the remaining features if they're affected;
+- **you replan**, or the user changes scope or picks a different option;
+- **an investigation** changes what we know.
+
+Each update gets a dated line in the plan's change log. After pushing, tell any FM the change affects to refresh the plan (`t3_thread_send`, "plan updated: <one line>; re-read .plans/<project>.md from origin/<default>").
+
+## 4. Dispatch rule
 
 Run this whenever the set of ready features changes (plan approved, a feature finishes, a replan):
 
@@ -88,7 +118,7 @@ Run this whenever the set of ready features changes (plan approved, a feature fi
 
 The new thread joins your thread group automatically.
 
-## 4. Handling pings
+## 5. Handling pings
 
 FMs ping you one line per status change. Read the tracker item, then act; never reply just to acknowledge.
 
@@ -96,26 +126,36 @@ FMs ping you one line per status change. Read the tracker item, then act; never 
 - `needs-decision` about a design that departs from the plan: approve it yourself if it keeps the plan's intent, interfaces and scope (`log-decision` on the root; tell other FMs it affects). If it changes scope, a shared interface, or the chosen option, it's the user's call: treat it as below.
 - `needs-decision`: if the user's earlier guidance (in the root's decision log) already answers it, answer the FM and `clear-flag`. Otherwise leave the flag and ping the dispatcher: `[PM <project> → dispatcher] needs-you item=<id> "<question>"`. When the user answers (here or via the dispatcher), `clear-flag` and send the answer to the FM.
 - `blocked`: unblock if you can (clarify, resequence, answer); otherwise treat as `needs-decision`.
-- `done ready-for-next`: verify the PR merged (`gh pr view <url> --json state`), make sure the item is closed, then run the dispatch rule. The finished FM is idle and first in line for a matching feature.
+- `done ready-for-next`: verify the PR merged (`gh pr view <url> --json state`), make sure the item is closed, update and push the plan (section 3), then run the dispatch rule. The finished FM is idle and first in line for a matching feature.
 - `user changed: …`: replan (below).
 - `suggest retire`: see retiring.
 
-## 5. Replanning
+## 6. Replanning
 
 When an FM reports a change, the user changes something, or a feature turns out bigger or different than planned:
 
 1. Update items: split, merge, add, drop, re-prioritize, change dependencies. `log-decision` on the root with what changed and why.
-2. Tell affected FMs (`t3_thread_send`), with the item to re-read.
-3. Run the dispatch rule.
-4. If scope or schedule changed materially, ping the dispatcher so the user hears about it.
+2. Update and push the plan (section 3).
+3. Tell affected FMs (`t3_thread_send`), with the item and plan to re-read.
+4. Run the dispatch rule.
+5. If scope or schedule changed materially, ping the dispatcher so the user hears about it.
 
-## 6. Retiring an FM
+## 7. Retiring an FM
 
 Retire when its context stays heavy after compaction, it repeats mistakes it had fixed, or no remaining feature fits its knowledge. Send it: "final notes update, then stop". When it confirms, `t3_thread_organize` it to `settle`, update the roster, and launch a fresh FM when needed with `notes-from` pointing at the retired one.
 
-## 7. Checking in
+## 8. Checking in
 
 If a scheduled task targets this thread, each run: `list-items` and `list-flagged`; compare against FM thread states (`t3_thread_list` for this project); read new decision-log entries (to catch the user talking to FMs directly); run the dispatch rule if anything became ready; nudge an FM whose item is `in-progress` but whose thread is idle with no open PR. If nothing changed, end the turn without writing anything, so the run stays quiet.
+
+## 9. Closing the project
+
+When every feature is done (or the user ends the project):
+
+1. Final plan update: every feature marked done or dropped, with PRs, and a short **Outcome** section (what shipped, what changed from the original plan, known follow-ups). Push it.
+2. Clean up the plan: in the plan checkout, `git rm .plans/<project>.md`, commit `chore(plan): remove <project> plan, project complete`, and push the same way. The final version stays in git history; log its commit on the root so it can be found (`git show <commit>^:.plans/<project>.md`).
+3. Remove the plan checkout: `git -C <project root> worktree remove ../<repo>-plan-<project>`.
+4. Retire the remaining FMs (section 7), close the root item, and ping the dispatcher: `[PM <project> → dispatcher] status=done "<outcome in one line>"`.
 
 ## Rules
 

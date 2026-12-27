@@ -23,7 +23,7 @@ Every assignment arrives as a brief (see [templates/brief.md](templates/brief.md
 - `pm-thread`: the thread you report to (the dispatcher's thread for standalone features)
 - `base`: branch to start from (default `origin/<default branch>`)
 - `branch`: branch name for this feature
-- `plan`: where the project's approved plan lives (`read-plan`, plus a `.plans/` file if committed)
+- `plan`: the project's plan file, `.plans/<project>.md` on `origin/<default>`
 - the feature brief, how it fits the plan, done criteria, interfaces shared with other features, and `parallel-with` notes
 - `notes-from` (optional): another FM whose notes you should read first
 
@@ -42,7 +42,7 @@ Read [references/code-guidelines.md](references/code-guidelines.md) at step 2 an
 
 ### 1. Understand the plan and your part in it
 
-1. `read-plan` (and the `.plans/` file if the brief names one). Read the item, its done criteria, and the decision logs on the item and the root.
+1. Read the plan from the default branch, not from your worktree (your branch's copy may be stale): `git fetch origin && git show origin/<default>:.plans/<project>.md`. Read the item, its done criteria, and the decision logs on the item and the root. When the PM says the plan was updated, read it again the same way.
 2. Read the code you'll touch and how the repo already does similar things.
 3. Write down, for yourself, in two or three lines: what this feature is for, how it serves the project's goal, what comes before and after it, and which shared interfaces you must honor.
 4. If the plan, the item and the code disagree, or something needed is missing, ask the PM before designing (`flag-for-user` only if it's truly the user's call).
@@ -86,6 +86,7 @@ Commit with the repo's commit conventions, then follow "Opening the PR".
 - If you need the user: `flag-for-user` on the item (question, options, your recommendation), ping the PM with `status=needs-decision`, then keep working on anything that doesn't depend on the answer, or end your turn.
 - If you hit the same obstacle twice, `set-status blocked`, log why, ping `status=blocked`, and end your turn.
 - Never message another FM. Anything that crosses features goes to the PM.
+- Never edit `.plans/<project>.md`; the PM owns it. If it's wrong or out of date, tell the PM.
 
 ## Opening the PR
 
