@@ -4,7 +4,7 @@ Fleet is a set of agent skills that organize work across T3 Code threads:
 
 - A **dispatcher** thread takes your requests and routes each one: answer it, investigate, build a single feature, or start a project.
 - A **project manager** thread per project reviews the request, proposes an implementation with options, revises it with you, and hands approved features to feature managers. It tracks the roadmap in [Beads](https://github.com/gastownhall/beads) (default) or GitHub Issues.
-- **Feature manager** threads, each in its own worktree, build one feature at a time: design, implement with tests and a QA plan, verify, then open and watch the PR. They're reused for the next feature so their context carries over.
+- **Feature manager** threads, each in its own worktree, build one feature at a time: design, implement with tests and a QA plan, verify (including a bug review with `fleet-review`, which uses Codex's open-source review rubric), then open and watch the PR. They're reused for the next feature so their context carries over.
 
 Every level is an ordinary thread you can open and talk to from any device, including the mobile app.
 
