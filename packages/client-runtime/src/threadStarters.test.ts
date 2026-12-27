@@ -134,6 +134,19 @@ describe("planThreadStarter", () => {
     });
   });
 
+  it("routes with its own message when the starter has one", () => {
+    const routed = planThreadStarter(
+      { ...fm, routeMessage: "Please plan: {{request}}" },
+      { reportsTo: "p1" },
+      context,
+    );
+    expect(routed).toEqual({
+      kind: "route",
+      threadId: "p1",
+      message: "Please plan: Build the todo CLI.",
+    });
+  });
+
   it("sends to the picked thread instead of starting one", () => {
     expect(planThreadStarter(fm, { reportsTo: "p1" }, context)).toEqual({
       kind: "route",

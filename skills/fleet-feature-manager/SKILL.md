@@ -33,10 +33,11 @@ Every assignment arrives as a brief (see [templates/brief.md](templates/brief.md
 
 1. Read your notes (`read-notes`), plus any `notes-from` FM's notes. If this is your first feature, create your notes (`write-notes`) from [templates/notes.md](templates/notes.md).
 2. Read the item. Confirm it is assigned to you and `in-progress`. If not, ping the PM and stop.
-3. Put the worktree on the feature branch:
+3. Label your thread for this feature: rename it to the feature's short name (`t3_thread_update`, `action: "rename"`, e.g. `undo <n>`) and set `label: { badge: "<fm-name>", text: "<item id>" }` (`action: "set_label"`).
+4. Put the worktree on the feature branch:
    - first feature: the worktree may already be on `branch`; otherwise `git fetch origin && git switch -c <branch> <base>`;
    - later features: make sure your previous branch has nothing uncommitted (commit or ask), then `git fetch origin && git switch -c <branch> <base>`.
-4. Work in this thread. The main implementation is yours; subagents only take the side work named below.
+5. Work in this thread. The main implementation is yours; subagents only take the side work named below.
 
 ## Building: five steps
 

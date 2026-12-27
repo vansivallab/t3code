@@ -55,6 +55,8 @@ export const ThreadStarter = Schema.Struct({
   /** A `thread` field: when it has a pick, the message goes to that thread instead of a new one. */
   routeVia: Schema.optional(FieldId),
   message: TrimmedNonEmptyString.check(Schema.isMaxLength(20_000)),
+  /** The message sent through `routeVia`, when it differs from a new thread's brief. */
+  routeMessage: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(20_000))),
 }).check(
   Schema.makeFilter((starter) => {
     const ids = starter.fields.map((field) => field.id);

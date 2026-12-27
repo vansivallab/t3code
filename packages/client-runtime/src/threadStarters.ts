@@ -179,9 +179,16 @@ export function planThreadStarter(
   values: ThreadStarterValues,
   context: ThreadStarterContext,
 ): ThreadStarterPlan {
-  const message = renderThreadStarterTemplate(starter.message, starter, values, context);
   const routeTo = starter.routeVia === undefined ? "" : (values[starter.routeVia] ?? "");
-  if (routeTo !== "") return { kind: "route", threadId: routeTo, message };
+  if (routeTo !== "") {
+    const template = starter.routeMessage ?? starter.message;
+    return {
+      kind: "route",
+      threadId: routeTo,
+      message: renderThreadStarterTemplate(template, starter, values, context),
+    };
+  }
+  const message = renderThreadStarterTemplate(starter.message, starter, values, context);
   const rendered =
     starter.title === undefined
       ? ""

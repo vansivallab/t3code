@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "label": "Project manager",
+  "description": "Plan a multi-feature project with you, then hand features to feature managers",
+  "badge": "PM",
+  "workspace": "project",
+  "title": "{{title}}",
+  "group": "lead",
+  "fields": [
+    {
+      "id": "title",
+      "label": "Title",
+      "type": "text",
+      "required": true,
+      "placeholder": "Todo CLI"
+    },
+    {
+      "id": "tracker",
+      "label": "Tracker",
+      "type": "choice",
+      "default": "beads",
+      "options": [
+        {
+          "value": "beads",
+          "label": "Beads"
+        },
+        {
+          "value": "github",
+          "label": "GitHub Issues"
+        },
+        {
+          "value": "ask",
+          "label": "Ask me"
+        }
+      ]
+    },
+    {
+      "id": "dispatcher",
+      "label": "Dispatcher",
+      "type": "thread",
+      "threadBadge": "dispatcher",
+      "hidden": true
+    }
+  ],
+  "message": "You are the fleet project manager for `{{title}}`. Load and follow the `fleet-project-manager` skill before anything else, and the `fleet-trackers` skill for tracker operations.\n\nproject: {{title}}\nt3-project-id: this thread's project (read it with `t3_thread_read`)\nrepo: {{project}} at {{projectPath}}\ndefault-branch: {{baseBranch}}\ndispatcher-thread: {{threadId:dispatcher}}\ntracker: {{tracker}}\npool-cap: 3\n\n## What the user asked for\n\n{{request}}\n\n## Known context\n\nThe user started you from New thread. An empty `dispatcher-thread` means there is none: skip dispatcher pings and the registry. `tracker: ask` means ask the user in step 1; otherwise use the tracker named."
+}
