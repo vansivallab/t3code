@@ -8,6 +8,7 @@ import {
   missingThreadStarterFields,
   planThreadStarter,
   type ThreadStarterPlan,
+  type ThreadStarterCandidate,
 } from "@t3tools/client-runtime/thread-starters";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadLabel } from "@t3tools/contracts/threadTags";
@@ -164,8 +165,9 @@ export function planStarterDraftSend(input: {
   readonly project: string;
   readonly projectPath: string;
   readonly baseBranch: string | null;
-  /** The title of a thread a `thread` field picked. */
-  readonly threadTitle: (threadId: string) => string | undefined;
+  readonly projectId: string;
+  /** The threads `thread` fields pick from. */
+  readonly candidates: ReadonlyArray<ThreadStarterCandidate>;
 }): StarterDraftSendPlan {
   const { starter, values } = input.starter;
   const missing = missingThreadStarterFields(starter, values);
@@ -176,19 +178,13 @@ export function planStarterDraftSend(input: {
     };
   }
   if (input.request.trim() === "") return { kind: "missing-request" };
-  const threadTitles: Record<string, string> = {};
-  for (const field of starter.fields) {
-    const threadId = values[field.id];
-    if (field.type !== "thread" || !threadId) continue;
-    const title = input.threadTitle(threadId);
-    if (title !== undefined) threadTitles[threadId] = title;
-  }
   return planThreadStarter(starter, values, {
     request: input.request,
     project: input.project,
     projectPath: input.projectPath,
     baseBranch: input.baseBranch,
-    threadTitles,
+    projectId: input.projectId,
+    candidates: input.candidates,
   });
 }
 

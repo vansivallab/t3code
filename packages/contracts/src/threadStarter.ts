@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
@@ -82,6 +83,14 @@ export const ThreadStarter = Schema.Struct({
   }),
 );
 export type ThreadStarter = typeof ThreadStarter.Type;
+
+/**
+ * A starter as a client reads it from a server. A newer server may send one this client cannot
+ * read (a later version or field type); that starter is dropped, never the skill list it sits in.
+ */
+export const StoredThreadStarter = Schema.UndefinedOr(ThreadStarter).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(undefined)),
+);
 
 /** The sidecar file a skill uses to declare a starter. */
 export const THREAD_STARTER_FILE = "t3-starter.json";

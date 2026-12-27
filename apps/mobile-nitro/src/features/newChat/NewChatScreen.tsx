@@ -48,6 +48,7 @@ import {
 import {
   missingThreadStarterFields,
   planThreadStarter,
+  threadStarterCandidates,
 } from "@t3tools/client-runtime/thread-starters";
 import { randomUUID } from "../../platform/native.ts";
 import {
@@ -383,7 +384,8 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         project: projectLabel ?? project.title,
         projectPath: project.workspaceRoot,
         baseBranch: workspaceMode === "worktree" ? baseBranch : currentBranch,
-        threadTitles: Object.fromEntries(threads.map((thread) => [thread.id, thread.title])),
+        projectId: project.id,
+        candidates: threadStarterCandidates(threads),
       });
       if (plan.kind === "route") {
         const target = threads.find((thread) => thread.id === plan.threadId);

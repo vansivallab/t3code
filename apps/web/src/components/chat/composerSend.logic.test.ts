@@ -152,7 +152,10 @@ describe("starter draft send", () => {
       project: "t3code",
       projectPath: "/repo",
       baseBranch: "main",
-      threadTitle: (threadId) => (threadId === "pm-1" ? "Sync engine" : undefined),
+      projectId: "project-1",
+      candidates: [
+        { threadId: "pm-1", title: "Sync engine", projectId: "project-1", label: { badge: "PM" } },
+      ],
     });
 
   it("waits for required fields and a request", () => {

@@ -12,7 +12,7 @@ import type { NewThreadHandler } from "../hooks/useHandleNewThread";
 import { readThreadShells } from "../state/entities";
 
 /** The threads on `environmentId` a starter's `thread` fields can pick from. */
-function readThreadStarterCandidates(
+export function readThreadStarterCandidates(
   environmentId: EnvironmentId,
 ): ReadonlyArray<ThreadStarterCandidate> {
   return threadStarterCandidates(

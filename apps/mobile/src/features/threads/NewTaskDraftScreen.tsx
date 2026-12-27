@@ -91,6 +91,7 @@ import {
 import {
   missingThreadStarterFields,
   planThreadStarter,
+  threadStarterCandidates,
 } from "@t3tools/client-runtime/thread-starters";
 import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { environmentThreadShells } from "../../state/threads";
@@ -795,7 +796,8 @@ export function NewTaskDraftScreen(props: {
         project: selectedProjectLabel ?? selectedProject.title,
         projectPath: selectedProject.workspaceRoot,
         baseBranch: selectedBranchName,
-        threadTitles: Object.fromEntries(threads.map((thread) => [thread.id, thread.title])),
+        projectId: selectedProject.id,
+        candidates: threadStarterCandidates(threads),
       });
       if (plan.kind === "route") {
         const target = threads.find((thread) => thread.id === plan.threadId);

@@ -118,8 +118,29 @@ export interface ThreadStarterContext {
   readonly project: string;
   readonly projectPath: string;
   readonly baseBranch: string | null;
-  /** Titles of the threads `thread` fields picked, for `{{field}}`. */
-  readonly threadTitles: Readonly<Record<string, string>>;
+  /** The draft's project, for `sameProject` thread fields. */
+  readonly projectId: string | null;
+  /** The threads `thread` fields pick from; a pick no longer among them counts as none. */
+  readonly candidates: ReadonlyArray<ThreadStarterCandidate>;
+}
+
+/** Clears `thread` picks that are no longer valid choices: archived, gone, or in another project. */
+function validThreadStarterValues(
+  starter: ThreadStarter,
+  values: ThreadStarterValues,
+  candidates: ReadonlyArray<ThreadStarterCandidate>,
+  projectId: string | null,
+): ThreadStarterValues {
+  const checked: Record<string, string> = { ...values };
+  for (const field of starter.fields) {
+    const picked = checked[field.id] ?? "";
+    if (field.type !== "thread" || picked === "") continue;
+    const valid = threadStarterChoices(field, candidates, projectId).some(
+      (choice) => choice.threadId === picked,
+    );
+    if (!valid) checked[field.id] = "";
+  }
+  return checked;
 }
 
 const PLACEHOLDER = /\{\{\s*(threadId:)?([a-zA-Z][a-zA-Z0-9_]*)\s*\}\}/g;
@@ -149,10 +170,11 @@ export function renderThreadStarterTemplate(
     }
     const field = fields.get(name);
     const value = values[name] ?? "";
-    if (field?.type === "thread") return value === "" ? "" : (context.threadTitles[value] ?? value);
-    if (field?.type === "choice") {
-      return field.options?.find((option) => option.value === value)?.label ?? value;
+    if (field?.type === "thread") {
+      if (value === "") return "";
+      return context.candidates.find((candidate) => candidate.threadId === value)?.title ?? value;
     }
+    // A choice renders its value, which skills read as a key (`beads`, `ask`); the label is for people.
     return value.trim();
   });
 }
@@ -179,6 +201,7 @@ export function planThreadStarter(
   values: ThreadStarterValues,
   context: ThreadStarterContext,
 ): ThreadStarterPlan {
+  values = validThreadStarterValues(starter, values, context.candidates, context.projectId);
   const routeTo = starter.routeVia === undefined ? "" : (values[starter.routeVia] ?? "");
   if (routeTo !== "") {
     const template = starter.routeMessage ?? starter.message;

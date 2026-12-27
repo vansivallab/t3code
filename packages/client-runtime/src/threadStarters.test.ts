@@ -73,7 +73,8 @@ const context = {
   project: "fleet-sandbox",
   projectPath: "/work/fleet-sandbox",
   baseBranch: "main",
-  threadTitles: { p1: "Todo CLI", d1: "Dispatcher" },
+  projectId: "sandbox",
+  candidates,
 };
 
 describe("threadStarterOptions", () => {
@@ -127,7 +128,7 @@ describe("planThreadStarter", () => {
       kind: "launch",
       title: "Todo CLI",
       message:
-        "Project: Todo CLI in fleet-sandbox. Tracker: GitHub Issues.\nDispatcher: d1\n\nBuild the todo CLI.",
+        "Project: Todo CLI in fleet-sandbox. Tracker: github.\nDispatcher: d1\n\nBuild the todo CLI.",
       envMode: "local",
       label: { badge: "PM" },
       leadsNewGroup: true,
@@ -159,6 +160,15 @@ describe("planThreadStarter", () => {
       title: "Build the todo CLI.",
       envMode: "worktree",
     });
+  });
+
+  it("launches instead of routing when the pick is no longer a valid choice", () => {
+    // p2 is another project's PM, and p3 is archived: neither may receive the request.
+    for (const stale of ["p2", "p3", "gone"]) {
+      expect(planThreadStarter(fm, { reportsTo: stale }, context)).toMatchObject({
+        kind: "launch",
+      });
+    }
   });
 
   it("never expands braces that came from a value", () => {

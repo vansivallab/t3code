@@ -71,6 +71,7 @@ import { recordPromptSent } from "../GitHubStarPrompt";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
+import { readThreadStarterCandidates } from "~/lib/threadStarterDraft";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
@@ -1087,8 +1088,8 @@ export function useComposerSend(input: ComposerSendInput) {
           project: activeProject.title,
           projectPath: activeProject.workspaceRoot,
           baseBranch: activeThreadBranch ?? (readWorktreeBaseBranch(activeProject) || null),
-          threadTitle: (threadId) =>
-            readThreadShell(scopeThreadRef(environmentId, ThreadId.make(threadId)))?.title,
+          projectId: activeProject.id,
+          candidates: readThreadStarterCandidates(environmentId),
         })
       : null;
     if (starterPlan?.kind === "missing-fields") {
