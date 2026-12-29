@@ -483,12 +483,13 @@ export function HomeScreen(props: HomeScreenProps) {
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
+    foldedGroupsOver,
     toggleThreadGroup,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
-  } = useThreadListShelfPreferences();
+  } = useThreadListShelfPreferences(selectedThreadKey);
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
   const {
@@ -578,6 +579,7 @@ export function HomeScreen(props: HomeScreenProps) {
     settledShelfExpanded,
     selectedThreadKey,
     toggledGroupKeys,
+    foldedGroupsOver,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.

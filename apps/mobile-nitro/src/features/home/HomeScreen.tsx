@@ -321,6 +321,8 @@ const ANDROID_TOP_ROW_HEIGHT = 1;
 
 // Keep every thread in its own native cell so inserts above the viewport preserve the
 // visible thread. Only lists that could fit need to measure their remaining space.
+const NO_FOLDS: ReadonlyMap<string, string> = new Map();
+
 function measureChatRows(
   rows: ListDataSource<Rows>,
   viewport: number,
@@ -660,6 +662,8 @@ function ChatsContent() {
       ? `${selectedSplitDetail.params.environmentId}:${selectedSplitDetail.params.threadId}`
       : null;
   const selectedThreadKey = useSidebarRowThreadKey(openSplitThreadKey);
+  // Group id to the open thread the user folded it over; that row then hides too.
+  const [foldedGroupsOver, setFoldedGroupsOver] = useState<ReadonlyMap<string, string>>(NO_FOLDS);
   const [query, setQuery] = useState("");
   const searchQuery = query.trim();
   const searching = searchQuery !== "";
@@ -1026,6 +1030,7 @@ function ChatsContent() {
         settledShelfExpanded,
         selectedThreadKey,
         toggledGroupKeys,
+        foldedGroupsOver,
         isListedSettled,
         unloadedSettledCount,
       }),
@@ -1048,6 +1053,7 @@ function ChatsContent() {
       snoozedShelfExpanded,
       settledShelfExpanded,
       toggledGroupKeys,
+      foldedGroupsOver,
       isListedSettled,
       unloadedSettledCount,
     ],
@@ -1359,15 +1365,27 @@ function ChatsContent() {
     if (!next.delete(folderKey)) next.add(folderKey);
     void savePreferences({ threadListCollapsedProjectFolders: [...next] });
   }, []);
-  const toggleThreadGroup = useCallback((heading: ThreadListGroupHeading) => {
-    void savePreferences({
-      threadListToggledGroups: toggleThreadGroupCollapse(
-        readPreferences().threadListToggledGroups,
-        heading.section,
-        heading.group.id,
-      ),
-    });
-  }, []);
+  const toggleThreadGroup = useCallback(
+    (heading: ThreadListGroupHeading) => {
+      setFoldedGroupsOver((current) => {
+        const next = new Map(current);
+        if (!heading.collapsed && heading.active && selectedThreadKey !== null) {
+          next.set(heading.group.id, selectedThreadKey);
+        } else {
+          next.delete(heading.group.id);
+        }
+        return next;
+      });
+      void savePreferences({
+        threadListToggledGroups: toggleThreadGroupCollapse(
+          readPreferences().threadListToggledGroups,
+          heading.section,
+          heading.group.id,
+        ),
+      });
+    },
+    [selectedThreadKey],
+  );
   const toggleProjectFolderShowAll = useCallback((folderKey: string) => {
     setShowAllFolderKeys((current) => {
       const next = new Set(current);

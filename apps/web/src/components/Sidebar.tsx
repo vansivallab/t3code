@@ -2546,9 +2546,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             key,
             section,
             group,
-            // A collapsed group keeps the open thread's row, so the user can see where they are.
+            // A collapsed group keeps the row of a thread opened inside it, so the user can see
+            // where they are, unless the user folded the group over that thread.
             // The lead is the heading, so it never has a row.
-            ...(outline.lead === thread || (outline.collapsed && key !== routeRowThreadKey)
+            ...(outline.lead === thread ||
+            (outline.collapsed && (key !== routeRowThreadKey || outline.hidesOpenThread))
               ? { hidden: true }
               : {}),
           },

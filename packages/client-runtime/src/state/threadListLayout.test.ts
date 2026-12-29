@@ -239,7 +239,11 @@ describe("buildThreadListItems", () => {
     const lead = { ...active!, group, groupLead: true };
     const member = { ...working!, group };
     const threads = [member, lead, { ...pinned!, pinnedAt: null, group: null }];
-    const layoutFor = (selected: string | null, toggled: ReadonlySet<string> = new Set()) =>
+    const layoutFor = (
+      selected: string | null,
+      toggled: ReadonlySet<string> = new Set(),
+      foldedOver?: ReadonlyMap<string, string>,
+    ) =>
       buildThreadListItems({
         threads,
         environmentId: null,
@@ -247,6 +251,7 @@ describe("buildThreadListItems", () => {
         now: NOW,
         selectedThreadKey: selected,
         toggledGroupKeys: toggled,
+        ...(foldedOver ? { foldedGroupsOver: foldedOver } : {}),
       });
     const leadKey = `${lead.environmentId}:${lead.id}`;
     const open = layoutFor(leadKey);
@@ -263,6 +268,15 @@ describe("buildThreadListItems", () => {
     const folded = layoutFor(leadKey, new Set([group.id]));
     expect(folded.items.map((item) => item.thread.id)).toEqual([pinned!.id]);
     expect(folded.groupHeadings![0]!.heading.dot).toBe(resolveProjectFolderDot([lead, member]));
+
+    // A member opened inside a folded group still shows; folded over it, it hides.
+    const memberKey = `${member.environmentId}:${member.id}`;
+    const revealed = layoutFor(memberKey, new Set([group.id]));
+    expect(revealed.items.map((item) => item.thread.id)).toEqual([member.id, pinned!.id]);
+    expect(revealed.groupHeadings![0]!.heading.hidesOpenThread).toBe(false);
+    const foldedOver = layoutFor(memberKey, new Set([group.id]), new Map([[group.id, memberKey]]));
+    expect(foldedOver.items.map((item) => item.thread.id)).toEqual([pinned!.id]);
+    expect(foldedOver.groupHeadings![0]!.heading).toMatchObject({ hidesOpenThread: true });
   });
 
   it("sorts pinned and active threads once per shell update for move order and layout", () => {

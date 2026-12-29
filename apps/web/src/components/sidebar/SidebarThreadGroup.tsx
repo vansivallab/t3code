@@ -93,6 +93,11 @@ interface Outline {
   readonly section: SidebarSection;
   readonly active: boolean;
   readonly collapsed: boolean;
+  /**
+   * The user folded the group while one of its threads was open, so that thread's row hides too.
+   * A thread opened later inside a folded group still shows under the heading, as a reveal.
+   */
+  readonly hidesOpenThread: boolean;
   readonly sharedWakeAt: string | null;
 }
 
@@ -154,6 +159,8 @@ function sidebarOutlines(
   sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>,
   toggled: ReadonlySet<string>,
   activeKey: string | null,
+  /** Collapse key to the open thread the user folded the group over. */
+  foldedOver: ReadonlyMap<string, string>,
   settledThreads: readonly Thread[],
   loadedThreads: readonly Thread[],
 ) {
@@ -183,6 +190,10 @@ function sidebarOutlines(
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
         collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
+        hidesOpenThread:
+          activeKey !== null &&
+          keys.includes(activeKey) &&
+          foldedOver.get(collapseKey(section, groupId)) === activeKey,
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
@@ -198,6 +209,7 @@ const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
 const CollapsedGroupIds = Schema.Array(Schema.String);
 const MAX_COLLAPSED_GROUPS = 200;
 const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
+const NO_FOLDS: ReadonlyMap<string, string> = new Map();
 
 /**
  * The sidebar's group outlines and the collapse state they depend on. This is a hook so that
@@ -220,8 +232,19 @@ export function useSidebarOutlines(input: {
     NO_COLLAPSED_GROUPS,
     CollapsedGroupIds,
   );
+  const [foldedOver, setFoldedOver] = useState<ReadonlyMap<string, string>>(NO_FOLDS);
   const toggleGroup = (section: SidebarSection, groupId: string) => {
     const key = collapseKey(section, groupId);
+    const folding = stored.includes(key) === startsCollapsed(section);
+    const openInGroup =
+      routeKey !== null && outlines.get(routeKey)?.id === `group:${section}:${groupId}`;
+    // Folding over the open thread hides it too; unfolding forgets that.
+    setFoldedOver((current) => {
+      const next = new Map(current);
+      if (folding && openInGroup) next.set(key, routeKey);
+      else next.delete(key);
+      return next;
+    });
     // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
     setStored((ids) =>
       ids.includes(key)
@@ -233,6 +256,7 @@ export function useSidebarOutlines(input: {
     input.sections,
     new Set(stored),
     routeKey,
+    foldedOver,
     input.settledThreads,
     input.loadedThreads,
   );
@@ -246,10 +270,11 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
-    // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
-    orderedThreadKeys: threadKeys.filter(
-      (key) => key === routeKey || !outlines.get(key)?.collapsed,
-    ),
+    // A collapsed group still shows a thread opened inside it, so settling it finds the thread after it.
+    orderedThreadKeys: threadKeys.filter((key) => {
+      const outline = outlines.get(key);
+      return !outline?.collapsed || (key === routeKey && !outline.hidesOpenThread);
+    }),
   };
 }
 
@@ -469,9 +494,12 @@ export function SidebarThreadGroup(props: {
           lead ? "ps-1" : "ps-1.5",
           props.leadSelected
             ? "bg-sidebar-row-active text-sidebar-foreground"
-            : active
-              ? "text-sidebar-foreground hover:bg-sidebar-row-hover"
-              : "text-sidebar-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+            : props.outline.hidesOpenThread
+              ? // The open thread is folded inside: the heading marks where you are.
+                "bg-sidebar-row-active/50 text-sidebar-foreground hover:bg-sidebar-row-hover"
+              : active
+                ? "text-sidebar-foreground hover:bg-sidebar-row-hover"
+                : "text-sidebar-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
         )}
       >
         {lead ? null : (

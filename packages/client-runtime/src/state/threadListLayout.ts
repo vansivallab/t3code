@@ -593,6 +593,8 @@ export interface ThreadListGroupHeading {
   readonly leadKey: string | null;
   /** The lead is the selected thread. */
   readonly leadSelected: boolean;
+  /** The user folded the group while the selected thread was in it, so that row hides too. */
+  readonly hidesOpenThread: boolean;
   /** The rows under the heading: every member but the lead. */
   readonly count: number;
   /** The shelf lists only some of the group's loaded threads, so the count reads "3+". */
@@ -719,6 +721,7 @@ export function threadGroupHeadingsEqual(a: ThreadListGroupHeading, b: ThreadLis
     a.lead === b.lead &&
     a.leadKey === b.leadKey &&
     a.leadSelected === b.leadSelected &&
+    a.hidesOpenThread === b.hidesOpenThread &&
     a.count === b.count &&
     a.partial === b.partial &&
     a.collapsed === b.collapsed &&
@@ -745,6 +748,7 @@ function layoutThreadGroupSection(input: {
   readonly startIndex: number;
   readonly toggledGroupKeys: ReadonlySet<string> | undefined;
   readonly selectedThreadKey: string | null;
+  readonly foldedOver: ReadonlyMap<string, string> | undefined;
 }) {
   const { threads, section } = input;
   const groups = threadGroups(threads);
@@ -777,7 +781,15 @@ function layoutThreadGroupSection(input: {
       const selected = members.find(
         (member) => `${member.environmentId}:${member.id}` === input.selectedThreadKey,
       );
-      const last = collapsed ? (selected === lead ? undefined : selected) : rows.at(-1);
+      const hidesOpenThread =
+        collapsed &&
+        selected !== undefined &&
+        input.foldedOver?.get(group.id) === input.selectedThreadKey;
+      const last = collapsed
+        ? selected === lead || hidesOpenThread
+          ? undefined
+          : selected
+        : rows.at(-1);
       if (last) ends.add(last);
       if (selected) activeIds.add(group.id);
       const icon = input.groupIcons.get(group.id);
@@ -790,6 +802,7 @@ function layoutThreadGroupSection(input: {
           lead,
           leadKey: lead ? `${lead.environmentId}:${lead.id}` : null,
           leadSelected: lead !== null && selected === lead,
+          hidesOpenThread,
           count: rows.length,
           partial: (loadedGroups?.get(group.id)?.length ?? 0) > members.length,
           collapsed,
@@ -806,7 +819,11 @@ function layoutThreadGroupSection(input: {
       });
     }
     if (leads.has(thread)) continue;
-    if (!collapsedIds.has(group.id) || key === input.selectedThreadKey) shown.push(thread);
+    // A folded group still shows a thread opened inside it, unless the user folded it over that thread.
+    const foldedOverThis = input.foldedOver?.get(group.id) === key;
+    if (!collapsedIds.has(group.id) || (key === input.selectedThreadKey && !foldedOverThis)) {
+      shown.push(thread);
+    }
   }
   return { threads: shown, outlines, headings, ends, activeIds };
 }
@@ -1306,6 +1323,8 @@ export function buildThreadListItems(input: {
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
+  /** Group id to the thread key that was selected when the user folded the group. */
+  readonly foldedGroupsOver?: ReadonlyMap<string, string>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
@@ -1449,6 +1468,7 @@ export function buildThreadListItems(input: {
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
             selectedThreadKey,
+            foldedOver: input.foldedGroupsOver,
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {

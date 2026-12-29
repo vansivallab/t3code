@@ -2,12 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { toggleThreadGroupCollapse } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListGroupHeading } from "@t3tools/client-runtime/state/thread-list";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 
-export function useThreadListShelfPreferences() {
+const NO_FOLDS: ReadonlyMap<string, string> = new Map();
+
+/** `selectedThreadKey`: the open thread, so folding its group over it hides its row too. */
+export function useThreadListShelfPreferences(selectedThreadKey: string | null = null) {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const loaded = AsyncResult.isSuccess(preferencesResult);
@@ -65,8 +68,16 @@ export function useThreadListShelfPreferences() {
     });
   };
 
-  const toggleThreadGroup = ({ section, group }: ThreadListGroupHeading) => {
+  const [foldedGroupsOver, setFoldedGroupsOver] = useState<ReadonlyMap<string, string>>(NO_FOLDS);
+  const toggleThreadGroup = ({ section, group, collapsed, active }: ThreadListGroupHeading) => {
     if (!loaded) return;
+    // Folding over the open thread hides it too; unfolding forgets that.
+    setFoldedGroupsOver((current) => {
+      const next = new Map(current);
+      if (!collapsed && active && selectedThreadKey !== null) next.set(group.id, selectedThreadKey);
+      else next.delete(group.id);
+      return next;
+    });
     void savePreferences({
       transform: (current) => ({
         threadListToggledGroups: toggleThreadGroupCollapse(
@@ -87,6 +98,7 @@ export function useThreadListShelfPreferences() {
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
+    foldedGroupsOver,
     toggleThreadGroup,
     toggleSettledShelf,
     toggleSnoozedShelf,

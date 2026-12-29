@@ -1015,7 +1015,13 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
               backgroundColor: theme["--color-thread-selected"],
               borderRadius: THREAD_LIST_SIDEBAR_ROW_STYLE.borderRadius,
             }
-          : {}),
+          : heading.hidesOpenThread
+            ? // The open thread is folded inside: the heading marks where you are.
+              {
+                backgroundColor: theme["--color-thread-hover"],
+                borderRadius: THREAD_LIST_SIDEBAR_ROW_STYLE.borderRadius,
+              }
+            : {}),
       }}
     >
       {heading.group.icon && heading.group.icon.kind !== "emoji" ? (

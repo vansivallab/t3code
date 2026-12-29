@@ -1806,6 +1806,26 @@ describe("sidebar thread group lead", () => {
     await userEvent.click(screen.getByRole("button", { name: "Hide threads in Fleet" }));
     await expect.poll(() => heading().textContent).toContain("Working");
     expect(screen.container.querySelector('[data-testid="sidebar-row-outline"]')).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show threads in Fleet" }));
+
+    // Folding the group while a member is open hides that member too; the heading marks the spot.
+    vi.mocked(useThreadRouteTarget).mockReturnValue({
+      kind: "server",
+      threadRef: scopeThreadRef(proj.environmentId, ThreadId.make("member-thread")),
+    });
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect
+      .poll(() => screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]').length)
+      .toBe(1);
+    await userEvent.click(screen.getByRole("button", { name: "Hide threads in Fleet" }));
+    await expect
+      .poll(() => screen.container.querySelector('[data-testid="sidebar-row-outline"]'))
+      .toBeNull();
+    expect(heading().className).toContain("bg-sidebar-row-active/50");
   });
 });
 

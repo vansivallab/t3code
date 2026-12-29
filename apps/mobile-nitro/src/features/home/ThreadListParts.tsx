@@ -455,7 +455,18 @@ export function ThreadGroupHeader(props: {
                     cornerRadius: 12,
                   },
                 }
-              : {})}
+              : heading.hidesOpenThread
+                ? // The open thread is folded inside: the heading marks where you are.
+                  {
+                    style: {
+                      background: themeColorWithAlpha(
+                        sidebarPane ? theme.threadSelected : theme.splitSelection,
+                        0.5,
+                      ),
+                      cornerRadius: 12,
+                    },
+                  }
+                : {})}
           >
             <Pressable onPress={props.onToggle} layout={GROUP_LEAD_CHEVRON_LAYOUT}>
               <Icon
