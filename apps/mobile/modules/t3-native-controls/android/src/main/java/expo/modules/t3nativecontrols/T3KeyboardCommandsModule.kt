@@ -81,19 +81,30 @@ class T3KeyboardCommandsView(
     if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 || !event.isCtrlPressed) {
       return null
     }
+    val shift = event.isShiftPressed
+    val alt = event.isAltPressed
     return when {
-      event.keyCode == KeyEvent.KEYCODE_C && event.isShiftPressed && !event.isAltPressed ->
-        "copyThreadReference"
-      event.keyCode == KeyEvent.KEYCODE_H && event.isShiftPressed && !event.isAltPressed ->
-        "cycleHost"
-      event.keyCode == KeyEvent.KEYCODE_Z && !event.isAltPressed ->
-        if (event.isShiftPressed) "editRedo" else "editUndo"
-      event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 &&
-        !event.isShiftPressed && !event.isAltPressed ->
-        "thread.jump.${event.keyCode - KeyEvent.KEYCODE_1 + 1}"
+      shift && !alt -> shiftCommandFor(event.keyCode)
+      !shift && !alt -> plainCommandFor(event.keyCode)
       else -> null
     }
   }
+
+  private fun shiftCommandFor(keyCode: Int): String? =
+    when (keyCode) {
+      KeyEvent.KEYCODE_C -> "copyThreadReference"
+      KeyEvent.KEYCODE_H -> "cycleHost"
+      KeyEvent.KEYCODE_Z -> "editRedo"
+      else -> null
+    }
+
+  private fun plainCommandFor(keyCode: Int): String? =
+    when (keyCode) {
+      KeyEvent.KEYCODE_Z -> "editUndo"
+      in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 ->
+        "thread.jump.${keyCode - KeyEvent.KEYCODE_1 + 1}"
+      else -> null
+    }
 }
 
 /**
