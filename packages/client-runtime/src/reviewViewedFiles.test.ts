@@ -38,10 +38,10 @@ describe("review viewed files", () => {
   });
 
   it("drops the oldest marks past the cap", () => {
-    let viewed = EMPTY_REVIEW_VIEWED_FILES;
-    for (let index = 0; index <= 2_000; index++) {
-      viewed = setReviewFileViewed(viewed, `file-${index}`, "", true);
-    }
+    const full = Object.fromEntries(
+      Array.from({ length: 2_000 }, (_, index) => [`file-${index}`, ""]),
+    );
+    const viewed = setReviewFileViewed(full, "file-2000", "", true);
     expect(Object.keys(viewed)).toHaveLength(2_000);
     expect(viewed["file-0"]).toBeUndefined();
     expect(viewed["file-2000"]).toBe("");
