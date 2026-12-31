@@ -63,6 +63,27 @@ export function recordDiffEdit(
   return withinBudget([...timeline.undo, change]);
 }
 
+/** The step Undo or Redo would apply: the text the file must hold now, and the text it gets. */
+export function nextDiffEditStep(timeline: DiffEditTimeline, direction: "undo" | "redo") {
+  const step = (direction === "undo" ? timeline.undo : timeline.redo).at(-1);
+  if (step === undefined) return null;
+  return direction === "undo"
+    ? { step, expected: step.after, target: step.before }
+    : { step, expected: step.before, target: step.after };
+}
+
+/** Moves an applied step to the other stack; unchanged when `step` is no longer the newest. */
+export function moveDiffEditStep(
+  timeline: DiffEditTimeline,
+  direction: "undo" | "redo",
+  step: DiffEditStep,
+): DiffEditTimeline {
+  if ((direction === "undo" ? timeline.undo : timeline.redo).at(-1) !== step) return timeline;
+  return direction === "undo"
+    ? { undo: timeline.undo.slice(0, -1), redo: [...timeline.redo, step] }
+    : { undo: [...timeline.undo, step], redo: timeline.redo.slice(0, -1) };
+}
+
 /** The file changed outside the timeline, so its steps no longer apply. */
 export function forgetDiffEditFile(timeline: DiffEditTimeline, fileKey: string): DiffEditTimeline {
   return {
@@ -105,4 +126,25 @@ export function diffEditReplacement(from: string, to: string) {
     newText,
     caret: positionAt(to, prefix + newText.length),
   };
+}
+
+const sameText = (a: string, b: string) =>
+  a.replaceAll("\r\n", "\n") === b.replaceAll("\r\n", "\n");
+
+/**
+ * Steps a file with no open editor on disk, only while it holds the step's text. On "changed" the
+ * caller drops that file's steps; `read` gives null when unreadable, undefined when unsure.
+ * The caller moves the step on its newest timeline, which may have grown meanwhile.
+ */
+export async function stepDiffEditOnDisk(input: {
+  readonly step: DiffEditStep;
+  readonly expected: string;
+  readonly target: string;
+  readonly read: (step: DiffEditStep) => Promise<string | null | undefined>;
+  readonly write: (step: DiffEditStep, contents: string, current: string) => Promise<boolean>;
+}): Promise<"applied" | "changed" | "failed"> {
+  const current = await input.read(input.step);
+  if (current === undefined) return "failed";
+  if (current === null || !sameText(current, input.expected)) return "changed";
+  return (await input.write(input.step, input.target, current)) ? "applied" : "failed";
 }

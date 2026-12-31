@@ -4,6 +4,7 @@ import {
   EMPTY_DIFF_EDIT_TIMELINE,
   diffEditReplacement,
   recordDiffEdit,
+  stepDiffEditOnDisk,
 } from "./diffEditTimeline.ts";
 
 const step = (fileKey: string, before: string, after: string) => ({
@@ -39,5 +40,21 @@ describe("diff edit timeline", () => {
       newText: "W",
       caret: { line: 1, character: 2 },
     });
+  });
+
+  it("steps a closed file on disk only while it holds the step's text", async () => {
+    const writes: string[] = [];
+    const write = async (_: unknown, contents: string) => (writes.push(contents), true);
+    const change = { step: step("b", "x", "y"), expected: "y", target: "x" };
+    expect(
+      await stepDiffEditOnDisk({ ...change, read: async () => "y\r\n".trimEnd(), write }),
+    ).toBe("applied");
+    expect(await stepDiffEditOnDisk({ ...change, read: async () => "edited", write })).toBe(
+      "changed",
+    );
+    expect(await stepDiffEditOnDisk({ ...change, read: async () => undefined, write })).toBe(
+      "failed",
+    );
+    expect(writes).toEqual(["x"]);
   });
 });

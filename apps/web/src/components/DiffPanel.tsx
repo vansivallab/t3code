@@ -21,7 +21,10 @@ import {
   EMPTY_DIFF_EDIT_TIMELINE,
   diffEditReplacement,
   forgetDiffEditFile,
+  moveDiffEditStep,
+  nextDiffEditStep,
   recordDiffEdit,
+  stepDiffEditOnDisk,
 } from "@t3tools/client-runtime/diff-edit-timeline";
 import {
   isReviewFileViewed,
@@ -1827,15 +1830,8 @@ export default function DiffPanel({
     ownerWindow.requestAnimationFrame(placeCaret);
   });
   const editHistoryBusyRef = useRef(false);
-  const moveEditStep = (direction: "undo" | "redo", step: DiffEditStep) => {
-    const latest = readEditTimeline();
-    if ((direction === "undo" ? latest.undo : latest.redo).at(-1) !== step) return;
-    writeEditTimeline(
-      direction === "undo"
-        ? { undo: latest.undo.slice(0, -1), redo: [...latest.redo, step] }
-        : { undo: [...latest.undo, step], redo: latest.redo.slice(0, -1) },
-    );
-  };
+  const moveEditStep = (direction: "undo" | "redo", step: DiffEditStep) =>
+    writeEditTimeline(moveDiffEditStep(readEditTimeline(), direction, step));
   const forgetChangedEditFile = (step: DiffEditStep) => {
     // The file changed since this step, so replaying it would overwrite that change.
     writeEditTimeline(forgetDiffEditFile(readEditTimeline(), step.fileKey));
@@ -1846,65 +1842,64 @@ export default function DiffPanel({
   };
   // A file the diff does not show, because an edit put it back to its base or its test files are
   // hidden, has no editor to step in; its text is stepped on disk and the diff refreshed.
-  const stepEditOnDisk = async (direction: "undo" | "redo", step: DiffEditStep) => {
-    const expected = direction === "undo" ? step.after : step.before;
-    const target = direction === "undo" ? step.before : step.after;
-    const relativePath = savedFilePath(step.filePath);
-    if (!activeThread || !preview || !selectedGitSource || relativePath === null) {
-      forgetChangedEditFile(step);
-      return;
-    }
-    const read = await getDiffFileContents({
-      environmentId: activeThread.environmentId,
-      input: {
-        cwd: preview.cwd,
-        sourceKind: selectedGitSource.kind,
-        // Only the file as it is now matters, and "new" reads it without needing it in the base.
-        changeType: "new",
-        baseRef: selectedGitSource.baseRef,
-        headRef: selectedGitSource.headRef,
-        oldPath: step.filePath,
-        newPath: step.filePath,
-      },
-    });
-    if (read._tag !== "Success") {
-      // A file that is gone cannot be stepped; its steps go so earlier history stays reachable.
-      if (!isAtomCommandInterrupted(read)) forgetChangedEditFile(step);
-      return;
-    }
-    const current = read.value.newContents;
-    if (uniformLineEndings(current) !== uniformLineEndings(expected)) {
-      forgetChangedEditFile(step);
-      return;
-    }
-    const written = await writeProjectFile({
-      environmentId: activeThread.environmentId,
-      input: {
-        cwd: preview.cwd,
-        relativePath,
-        contents: target,
-        ifRevisions: [fileContentRevision(current)],
-      },
-    });
-    if (written._tag !== "Success") return;
-    moveEditStep(direction, step);
+  const stepEditOnDisk = async (
+    direction: "undo" | "redo",
+    change: { step: DiffEditStep; expected: string; target: string },
+  ) => {
+    const relativePath = savedFilePath(change.step.filePath);
+    const outcome =
+      !activeThread || !preview || !selectedGitSource || relativePath === null
+        ? "changed"
+        : await stepDiffEditOnDisk({
+            ...change,
+            read: async (step) => {
+              const read = await getDiffFileContents({
+                environmentId: activeThread.environmentId,
+                input: {
+                  cwd: preview.cwd,
+                  sourceKind: selectedGitSource.kind,
+                  // Only the file as it is now matters; "new" reads it without needing it in the base.
+                  changeType: "new",
+                  baseRef: selectedGitSource.baseRef,
+                  headRef: selectedGitSource.headRef,
+                  oldPath: step.filePath,
+                  newPath: step.filePath,
+                },
+              });
+              if (read._tag === "Success") return read.value.newContents;
+              return isAtomCommandInterrupted(read) ? undefined : null;
+            },
+            write: async (_, contents, current) =>
+              (
+                await writeProjectFile({
+                  environmentId: activeThread.environmentId,
+                  input: {
+                    cwd: preview.cwd,
+                    relativePath,
+                    contents,
+                    ifRevisions: [fileContentRevision(current)],
+                  },
+                })
+              )._tag === "Success",
+          });
+    if (outcome === "changed") forgetChangedEditFile(change.step);
+    if (outcome !== "applied") return;
+    moveEditStep(direction, change.step);
     refreshDiffFromUserAction();
   };
   const stepEditHistory = useStableCallback((direction: "undo" | "redo") => {
-    const timeline = readEditTimeline();
-    const step = (direction === "undo" ? timeline.undo : timeline.redo).at(-1);
-    if (step === undefined) return false;
+    const next = nextDiffEditStep(readEditTimeline(), direction);
+    if (next === null) return false;
+    const { step, expected, target } = next;
     if (!shownFileKeys.includes(step.fileKey)) {
       // One step at a time: a second press while this write is out would pick the same step.
       if (editHistoryBusyRef.current) return true;
       editHistoryBusyRef.current = true;
-      void stepEditOnDisk(direction, step).finally(() => {
+      void stepEditOnDisk(direction, next).finally(() => {
         editHistoryBusyRef.current = false;
       });
       return true;
     }
-    const expected = direction === "undo" ? step.after : step.before;
-    const target = direction === "undo" ? step.before : step.after;
     const apply = (editor: DiffFileEditor) => {
       const current = editor.getText();
       if (current !== expected) {

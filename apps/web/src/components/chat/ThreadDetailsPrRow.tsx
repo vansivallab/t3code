@@ -45,6 +45,7 @@ import {
   isPullRequestConflicting,
   resolvePullRequestMergeMethod,
   resolveThreadPanelPullRequestAction,
+  pullRequestBarDeployment,
   resolveThreadPullRequestBarStatus,
 } from "../pullRequest/pullRequestDetail.logic";
 import { allowedPullRequestMergeMethods } from "@t3tools/client-runtime/pull-request-actions";
@@ -648,11 +649,7 @@ export function ThreadDetailsPrRow({
 
   if (variant === "bar") {
     const barStatus = resolveThreadPullRequestBarStatus(detail);
-    // An open pull request's live build, such as a review app; one that is still deploying shows too.
-    const deployment = !open
-      ? undefined
-      : (detail?.deployments?.find((candidate) => candidate.state === "active") ??
-        detail?.deployments?.find((candidate) => candidate.state === "pending"));
+    const deployment = open ? pullRequestBarDeployment(detail) : undefined;
     const statusText =
       barStatus === null
         ? null

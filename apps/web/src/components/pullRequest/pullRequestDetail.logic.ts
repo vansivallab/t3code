@@ -28,6 +28,19 @@ import {
   markdownTree,
 } from "~/markdown/wordsHast";
 import { PREVIEW_BLOCK_TAGS } from "./pullRequestMarkdown.logic";
+import {
+  classifyPullRequestChecks,
+  isPullRequestConflicting,
+} from "@t3tools/client-runtime/pull-request-bar-status";
+
+export {
+  classifyPullRequestChecks,
+  isPullRequestConflicting,
+  pullRequestBarDeployment,
+  resolveThreadPullRequestBarStatus,
+  type PullRequestChecksState,
+  type ThreadPullRequestBarStatus,
+} from "@t3tools/client-runtime/pull-request-bar-status";
 import { markdownProseDirection, type TextDirection } from "~/textDirection";
 import {
   sourceControlClients,
@@ -309,27 +322,6 @@ export function isStackedPullRequestBase(
   return defaultBranch !== baseBranch;
 }
 
-export function isPullRequestConflicting(
-  detail: Pick<PullRequestDetail, "state" | "mergeability"> | null,
-): boolean {
-  return detail?.state === "open" && detail.mergeability === "conflicting";
-}
-
-export type PullRequestChecksState = "none" | "pending" | "failing" | "passing";
-
-export function classifyPullRequestChecks(
-  checks: ReadonlyArray<PullRequestCheck>,
-): PullRequestChecksState {
-  if (checks.length === 0) return "none";
-  if (checks.some((check) => check.status === "failure" || check.status === "cancelled")) {
-    return "failing";
-  }
-  if (checks.some((check) => check.status === "pending" || check.status === "action-required")) {
-    return "pending";
-  }
-  return "passing";
-}
-
 export function describePullRequestChecks(
   checks: ReadonlyArray<PullRequestCheck>,
   resolve: MessageResolver = mSource,
@@ -386,47 +378,6 @@ export function resolveThreadPanelPullRequestAction(
   if (checks === "failing") return "fix";
   if (checks === "pending") return null;
   return canPerformPullRequestAction(detail, "merge") ? "merge" : null;
-}
-
-export type ThreadPullRequestBarStatus =
-  | "merged"
-  | "closed"
-  | "conflicts"
-  | "draft"
-  | "checks-failing"
-  | "changes-requested"
-  | "checks-running"
-  | "review-required"
-  | "threads-unresolved"
-  | "mergeability-unknown"
-  | "ready";
-
-/** What a thread's pull request waits on, most pressing first; null while it says nothing yet. */
-export function resolveThreadPullRequestBarStatus(
-  detail: Pick<
-    PullRequestDetail,
-    | "state"
-    | "isDraft"
-    | "mergeability"
-    | "checks"
-    | "reviewDecision"
-    | "unresolvedThreadsBlockMerge"
-  > | null,
-): ThreadPullRequestBarStatus | null {
-  if (detail === null) return null;
-  if (detail.state === "merged") return "merged";
-  if (detail.state !== "open") return "closed";
-  if (isPullRequestConflicting(detail)) return "conflicts";
-  if (detail.isDraft) return "draft";
-  const checks = classifyPullRequestChecks(detail.checks);
-  if (checks === "failing") return "checks-failing";
-  if (detail.reviewDecision === "changes-requested") return "changes-requested";
-  if (checks === "pending") return "checks-running";
-  if (detail.reviewDecision === "review-required") return "review-required";
-  if (detail.unresolvedThreadsBlockMerge) return "threads-unresolved";
-  // The host is still working out whether the branch merges cleanly, as it does after a push.
-  if (detail.mergeability !== "mergeable") return "mergeability-unknown";
-  return "ready";
 }
 
 // One saved order for the Summary comments and the Timeline, kept across pull requests.
