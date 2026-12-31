@@ -21,7 +21,12 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
@@ -62,6 +67,7 @@ import {
   TopStatusIcon,
   resolveSidebarThreadStatus,
   resolveThreadStatusPresentation,
+  ThreadRenameInput,
 } from "./SidebarThreadRow";
 import { ThreadLabelBadge } from "../ThreadLabelBadge";
 import { Button } from "../ui/button";
@@ -233,6 +239,13 @@ export function useSidebarOutlines(input: {
     CollapsedGroupIds,
   );
   const [foldedOver, setFoldedOver] = useState<ReadonlyMap<string, string>>(NO_FOLDS);
+  // A fold hides only the thread that was open when it was made; opening another expires it,
+  // so a later return to that thread reveals it like any other.
+  const [foldedOverRouteKey, setFoldedOverRouteKey] = useState(routeKey);
+  if (foldedOverRouteKey !== routeKey) {
+    setFoldedOverRouteKey(routeKey);
+    if (foldedOver.size > 0) setFoldedOver(NO_FOLDS);
+  }
   const toggleGroup = (section: SidebarSection, groupId: string) => {
     const key = collapseKey(section, groupId);
     const folding = stored.includes(key) === startsCollapsed(section);
@@ -303,9 +316,20 @@ export function SidebarThreadGroup(props: {
   leadSelected: boolean;
   /** Opens the lead, as a click on its row would. */
   onOpenLead: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
+  /** The title being typed while the lead is renamed in place of its row, or null. */
+  leadRenamingTitle: string | null;
+  onStartRename: (threadRef: ScopedThreadRef, title: string) => void;
+  onRenameTitleChange: (title: string) => void;
+  onCommitRename: (threadRef: ScopedThreadRef, title: string) => void;
+  onCancelRename: () => void;
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section, lead, rows } = props.outline;
+  const leadRef = lead ? scopeThreadRef(lead.environmentId, lead.id) : null;
+  const leadRename =
+    leadRef !== null && props.leadRenamingTitle !== null
+      ? { threadRef: leadRef, title: props.leadRenamingTitle }
+      : null;
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   const m = useMessages();
@@ -378,7 +402,10 @@ export function SidebarThreadGroup(props: {
   const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
-    disabled: props.draggable ? SIDEBAR_SORTABLE_DRAG_ENABLED : SIDEBAR_SORTABLE_DRAG_DISABLED,
+    disabled:
+      props.draggable && leadRename === null
+        ? SIDEBAR_SORTABLE_DRAG_ENABLED
+        : SIDEBAR_SORTABLE_DRAG_DISABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
   const [cutOffName, setCutOffName] = useState<string | null>(null);
@@ -403,6 +430,8 @@ export function SidebarThreadGroup(props: {
       {headingName}
     </SharedTooltipTrigger>
   );
+  const navigationParent =
+    section === "active" || section === "pinned" ? undefined : `shelf:${section}`;
   const dragging = isDragging && !props.contextDrag;
   const offset = dragging ? (transform?.y ?? 0) : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the lifted heading's offset to its member rows, so they move in the same frame
@@ -467,6 +496,8 @@ export function SidebarThreadGroup(props: {
               : gt`Hide threads in ${{ name: group.name }}`
           }
           onClick={props.onToggle}
+          // Arrow keys on the heading fold through here, since the heading itself opens the lead.
+          data-sidebar-toggle-for={id}
           className="flex h-full w-5 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <ChevronDownIcon
@@ -474,90 +505,114 @@ export function SidebarThreadGroup(props: {
           />
         </button>
       ) : null}
-      <button
-        type="button"
-        data-sidebar-row={id}
-        data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
-        }
-        // A lead heading opens its thread; its chevron folds the group.
-        {...(lead
-          ? {
-              "aria-current": props.leadSelected ? ("page" as const) : undefined,
-              onClick: (event: ReactMouseEvent) =>
-                props.onOpenLead(event, scopeThreadRef(lead.environmentId, lead.id)),
-            }
-          : { "aria-expanded": !collapsed, onClick: props.onToggle })}
-        className={cn(
-          // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          lead ? "ps-1" : "ps-1.5",
-          props.leadSelected
-            ? "bg-sidebar-row-active text-sidebar-foreground"
-            : props.outline.hidesOpenThread
-              ? // The open thread is folded inside: the heading marks where you are.
-                "bg-sidebar-row-active/50 text-sidebar-foreground hover:bg-sidebar-row-hover"
-              : active
-                ? "text-sidebar-foreground hover:bg-sidebar-row-hover"
-                : "text-sidebar-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
-        )}
-      >
-        {lead ? null : (
-          <ChevronDownIcon
-            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+      {leadRename ? (
+        // The lead has no row, so its title is edited here; an input cannot sit in a button.
+        <div
+          data-sidebar-row={id}
+          data-sidebar-parent={navigationParent}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md ps-1 pe-9"
+        >
+          {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
+          <ThreadRenameInput
+            title={leadRename.title}
+            onTitleChange={props.onRenameTitleChange}
+            onCommit={() => props.onCommitRename(leadRename.threadRef, leadRename.title)}
+            onCancel={props.onCancelRename}
           />
-        )}
-        {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
-        {lead ? (
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex min-w-0 items-center gap-1.5">
-              {lead.label?.badge ? <ThreadLabelBadge badge={lead.label.badge} /> : null}
-              {headingNameNode}
-            </span>
-            {lead.label?.text ? (
-              <span className="truncate text-xs font-normal text-secondary-label" dir="auto">
-                {lead.label.text}
-              </span>
-            ) : null}
-          </span>
-        ) : (
-          headingNameNode
-        )}
-        {sharedWake ? (
-          <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
-            <ClockIcon className="size-3" />
-            <SnoozeWakeLabel snoozedUntil={sharedWake} />
-          </span>
-        ) : null}
-        {pullRequestCount > 0 ? (
-          <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-secondary-label tabular-nums">
-            <PullRequestGlyph.pullRequest aria-hidden className="size-3" />
-            <span aria-hidden>{pullRequestLabel}</span>
-            <span className="sr-only">{gt`Pull requests: ${{ count: pullRequestLabel }}`}</span>
-          </span>
-        ) : null}
-        <span
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-sidebar-row={id}
+          data-sidebar-parent={navigationParent}
+          // A lead heading opens its thread; its chevron folds the group.
+          {...(lead && leadRef
+            ? {
+                "aria-current": props.leadSelected ? ("page" as const) : undefined,
+                onClick: (event: ReactMouseEvent) => props.onOpenLead(event, leadRef),
+                onKeyDown: (event: ReactKeyboardEvent) => {
+                  if (event.key !== "F2" || event.target !== event.currentTarget) return;
+                  event.preventDefault();
+                  props.onStartRename(leadRef, lead.title);
+                },
+                onDoubleClick: (event: ReactMouseEvent) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  props.onStartRename(leadRef, lead.title);
+                },
+              }
+            : { "aria-expanded": !collapsed, onClick: props.onToggle })}
           className={cn(
-            "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
-            menuOpen && "not-any-pointer-coarse:opacity-0",
+            // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
+            "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            lead ? "ps-1" : "ps-1.5",
+            props.leadSelected
+              ? "bg-sidebar-row-active text-sidebar-foreground"
+              : props.outline.hidesOpenThread
+                ? // The open thread is folded inside: the heading marks where you are.
+                  "bg-sidebar-row-active/50 text-sidebar-foreground hover:bg-sidebar-row-hover"
+                : active
+                  ? "text-sidebar-foreground hover:bg-sidebar-row-hover"
+                  : "text-sidebar-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
           )}
         >
-          {status ? (
-            <>
-              <TopStatusIcon
-                icon={status.icon}
-                className={status.icon === "waiting" ? "text-info-foreground" : status.className}
-              />
-              <span className="sr-only">{status.label}</span>
-            </>
-          ) : headingCount > 0 ? (
-            <>
-              {headingCount}
-              {props.outline.partial ? "+" : null}
-            </>
+          {lead ? null : (
+            <ChevronDownIcon
+              className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+            />
+          )}
+          {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
+          {lead ? (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
+                {lead.label?.badge ? <ThreadLabelBadge badge={lead.label.badge} /> : null}
+                {headingNameNode}
+              </span>
+              {lead.label?.text ? (
+                <span className="truncate text-xs font-normal text-secondary-label" dir="auto">
+                  {lead.label.text}
+                </span>
+              ) : null}
+            </span>
+          ) : (
+            headingNameNode
+          )}
+          {sharedWake ? (
+            <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
+              <ClockIcon className="size-3" />
+              <SnoozeWakeLabel snoozedUntil={sharedWake} />
+            </span>
           ) : null}
-        </span>
-      </button>
+          {pullRequestCount > 0 ? (
+            <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-secondary-label tabular-nums">
+              <PullRequestGlyph.pullRequest aria-hidden className="size-3" />
+              <span aria-hidden>{pullRequestLabel}</span>
+              <span className="sr-only">{gt`Pull requests: ${{ count: pullRequestLabel }}`}</span>
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
+              menuOpen && "not-any-pointer-coarse:opacity-0",
+            )}
+          >
+            {status ? (
+              <>
+                <TopStatusIcon
+                  icon={status.icon}
+                  className={status.icon === "waiting" ? "text-info-foreground" : status.className}
+                />
+                <span className="sr-only">{status.label}</span>
+              </>
+            ) : headingCount > 0 ? (
+              <>
+                {headingCount}
+                {props.outline.partial ? "+" : null}
+              </>
+            ) : null}
+          </span>
+        </button>
+      )}
       <Menu
         open={menuOpen}
         onOpenChange={(open) => {

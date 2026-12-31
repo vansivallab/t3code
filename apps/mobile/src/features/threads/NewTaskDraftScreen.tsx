@@ -85,6 +85,7 @@ import {
 import { useNewTaskFlow, type NewTaskStarterLaunch } from "./new-task-flow-provider";
 import {
   NewTaskStarterBar,
+  NewTaskStarterSkillScans,
   newTaskStarterOptions,
   newTaskStarterThreads,
 } from "./NewTaskStarterBar";
@@ -763,15 +764,24 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
-    const starterOption = draft.starter
+    // Scratch drafts show no role, so they send as a plain task.
+    const draftStarter = flow.isScratchDraft ? undefined : draft.starter;
+    const starterOption = draftStarter
       ? newTaskStarterOptions(selectedEnvironmentServerConfig, selectedProject.workspaceRoot).find(
-          (option) => option.skillName === draft.starter?.skillName,
+          (option) => option.skillName === draftStarter.skillName,
         )
       : undefined;
+    if (draftStarter && !starterOption) {
+      Dialog.alert(
+        gt`Role not available`,
+        gt`"${{ role: draftStarter.skillName }}" is not listed for this project yet. Wait for its skills to load, or pick Thread to send a plain task.`,
+      );
+      return null;
+    }
     let launch: NewTaskStarterLaunch | undefined;
-    if (draft.starter && starterOption) {
+    if (draftStarter && starterOption) {
       const { starter } = starterOption;
-      const values = draft.starter.values;
+      const values = draftStarter.values;
       const threads = newTaskStarterThreads(
         appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
         selectedProject.environmentId,
@@ -1210,6 +1220,13 @@ export function NewTaskDraftScreen(props: {
       ) : null}
       {viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? contextControls : null}
       {flow.canChooseWorkspace ? workspaceControls : null}
+      {flow.isScratchDraft ? null : (
+        <NewTaskStarterSkillScans
+          serverConfig={selectedEnvironmentServerConfig}
+          environmentId={selectedProject.environmentId}
+          cwd={selectedProject.workspaceRoot}
+        />
+      )}
       {flow.isScratchDraft ? null : (
         <NewTaskStarterBar
           draftKey={flow.draftKey}

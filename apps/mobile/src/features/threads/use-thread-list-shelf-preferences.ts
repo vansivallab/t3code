@@ -68,15 +68,23 @@ export function useThreadListShelfPreferences(selectedThreadKey: string | null =
     });
   };
 
-  const [foldedGroupsOver, setFoldedGroupsOver] = useState<ReadonlyMap<string, string>>(NO_FOLDS);
+  const [folds, setFolds] = useState({ over: selectedThreadKey, groups: NO_FOLDS });
+  // Opening another thread expires folds made over the previous one; the groups stay collapsed.
+  if (folds.over !== selectedThreadKey) {
+    setFolds({
+      over: selectedThreadKey,
+      groups: new Map([...folds.groups].filter(([, key]) => key === selectedThreadKey)),
+    });
+  }
+  const foldedGroupsOver = folds.groups;
   const toggleThreadGroup = ({ section, group, collapsed, active }: ThreadListGroupHeading) => {
     if (!loaded) return;
     // Folding over the open thread hides it too; unfolding forgets that.
-    setFoldedGroupsOver((current) => {
-      const next = new Map(current);
+    setFolds((current) => {
+      const next = new Map(current.groups);
       if (!collapsed && active && selectedThreadKey !== null) next.set(group.id, selectedThreadKey);
       else next.delete(group.id);
-      return next;
+      return { over: current.over, groups: next };
     });
     void savePreferences({
       transform: (current) => ({

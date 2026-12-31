@@ -5732,6 +5732,7 @@
   "b9d6cc05ed639b3c": "Ce brouillon ne renvoie plus à un projet disponible.",
   "94c800287b25ba14": ["Remplissez ", ["fields"], " au-dessus de la zone de saisie, puis envoyez."],
   "365972ffe597b256": "Rédigez la demande dans la zone de saisie, puis envoyez.",
+  "02fe064d0a2f3e92": "Un rôle démarre un seul fil. Choisissez un modèle, puis envoyez.",
   "a9ff5b0f129dc50d": "Seul du texte peut aller vers un autre fil. Retirez les pièces jointes et le contexte, puis envoyez.",
   "63f54c425b042eaf": ["Impossible d’envoyer à ", ["thread"], "."],
   "6526628c1a28d2a6": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et renvoyez-le.",

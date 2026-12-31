@@ -58,6 +58,7 @@ import {
 } from "../../state/threads.ts";
 import {
   NewChatStarterBar,
+  NewChatStarterSkillScans,
   newChatStarterOptions,
   newChatStarterThreads,
 } from "./NewChatStarterBar.tsx";
@@ -356,16 +357,24 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     const ready = environmentId !== null && readEnvironmentReady(environmentId);
     if (ready && branchesResult._tag === "Initial" && project !== null && !isScratchDraft)
       return m(msg("Still reading the project's branches."));
+    // Only a draft that shows the role bar starts as a role; scratch drafts send a plain task.
+    const draftStarter =
+      project !== null && environmentId !== null && !isScratchDraft ? draft.starter : undefined;
     const starterOption =
-      draft.starter && project !== null
+      draftStarter && project !== null
         ? newChatStarterOptions(context.config, project.workspaceRoot).find(
-            (option) => option.skillName === draft.starter?.skillName,
+            (option) => option.skillName === draftStarter.skillName,
           )
         : undefined;
+    if (draftStarter && !starterOption) {
+      return m(
+        msg`"${{ role: draftStarter.skillName }}" is not listed for this project yet. Wait for its skills to load, or pick Thread to send a plain task.`,
+      );
+    }
     let launch: NewChatLaunch | undefined;
-    if (draft.starter && starterOption && project !== null && environmentId !== null) {
+    if (draftStarter && starterOption && project !== null && environmentId !== null) {
       const { starter } = starterOption;
-      const values = draft.starter.values;
+      const values = draftStarter.values;
       const threads = newChatStarterThreads(
         appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
         environmentId,
@@ -619,6 +628,13 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       <View layout={{ paddingLeft: 7, paddingRight: 7, marginBottom: -2 }}>
         {editing ? contextControls : null}
         {isScratchDraft ? null : workspaceControls}
+        {isScratchDraft || environmentId === null ? null : (
+          <NewChatStarterSkillScans
+            config={context.config}
+            environmentId={environmentId}
+            cwd={project.workspaceRoot}
+          />
+        )}
         {isScratchDraft || environmentId === null ? null : (
           <NewChatStarterBar
             starter={draft.starter}

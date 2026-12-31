@@ -279,6 +279,11 @@ it("a starter draft launches its role with a fixed title, label and lead group",
     groupLead: true,
     initialMessage: { text: "Build Retry queue: Add retries" },
   });
+
+  // A failed launch gives back the request, not the brief, so a retry does not nest it.
+  launch.release();
+  await expect.element(editor).toHaveTextContent("Add retries");
+  expect(editor.element().textContent).not.toContain("Build");
 });
 
 it("reports a first send that stopped because the user left, and keeps the draft", async () => {

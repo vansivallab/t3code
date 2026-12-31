@@ -663,7 +663,15 @@ function ChatsContent() {
       : null;
   const selectedThreadKey = useSidebarRowThreadKey(openSplitThreadKey);
   // Group id to the open thread the user folded it over; that row then hides too.
-  const [foldedGroupsOver, setFoldedGroupsOver] = useState<ReadonlyMap<string, string>>(NO_FOLDS);
+  const [folds, setFolds] = useState({ over: selectedThreadKey, groups: NO_FOLDS });
+  // Opening another thread expires folds made over the previous one; the groups stay collapsed.
+  if (folds.over !== selectedThreadKey) {
+    setFolds({
+      over: selectedThreadKey,
+      groups: new Map([...folds.groups].filter(([, key]) => key === selectedThreadKey)),
+    });
+  }
+  const foldedGroupsOver = folds.groups;
   const [query, setQuery] = useState("");
   const searchQuery = query.trim();
   const searching = searchQuery !== "";
@@ -1367,14 +1375,14 @@ function ChatsContent() {
   }, []);
   const toggleThreadGroup = useCallback(
     (heading: ThreadListGroupHeading) => {
-      setFoldedGroupsOver((current) => {
-        const next = new Map(current);
+      setFolds((current) => {
+        const next = new Map(current.groups);
         if (!heading.collapsed && heading.active && selectedThreadKey !== null) {
           next.set(heading.group.id, selectedThreadKey);
         } else {
           next.delete(heading.group.id);
         }
-        return next;
+        return { over: current.over, groups: next };
       });
       void savePreferences({
         threadListToggledGroups: toggleThreadGroupCollapse(

@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -10,6 +10,7 @@ import {
   type ThreadStarterOption,
 } from "@t3tools/client-runtime/thread-starters";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type { ThreadStarterField } from "@t3tools/contracts/threadStarter";
 import { msg } from "gt-i18n";
@@ -17,6 +18,7 @@ import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { NewChatStarter } from "../../state/newChat.ts";
+import { providerWorkspaceSnapshotRefresh } from "../../state/providerWorkspace.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
@@ -31,6 +33,37 @@ export function newChatStarterOptions(
   return threadStarterOptions(
     (config?.providers ?? []).map((provider) => resolveProviderSkillsForCwd(provider, projectCwd)),
   );
+}
+
+/**
+ * Asks every usable provider to scan the project's folder for skills, as the composer does for
+ * its own provider, so roles from a folder no other surface has scanned still list.
+ */
+export function NewChatStarterSkillScans(props: {
+  readonly config: ServerConfig | null;
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string;
+}) {
+  if (props.cwd === "") return null;
+  return (props.config?.providers ?? [])
+    .filter((provider) => provider.enabled && provider.installed)
+    .map((provider) => (
+      <ProviderSkillScan
+        key={provider.instanceId}
+        environmentId={props.environmentId}
+        instanceId={provider.instanceId}
+        cwd={props.cwd}
+      />
+    ));
+}
+
+function ProviderSkillScan(props: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly cwd: string;
+}) {
+  useAtomMount(providerWorkspaceSnapshotRefresh(props));
+  return null;
 }
 
 /** Live threads of one machine, as starter `thread` fields and the dispatcher lookup see them. */
@@ -98,7 +131,10 @@ export function NewChatStarterBar(props: {
   const dispatcherId = threadsWithBadge(candidates, "dispatcher")[0]?.threadId;
   const dispatcher = threads.find((thread) => thread.id === dispatcherId);
   const option = props.options.find((entry) => entry.skillName === props.starter?.skillName);
-  if (props.options.length === 0 && dispatcher === undefined) return null;
+  // A role whose skill is not listed (yet) still shows, so it can be switched back to Thread.
+  if (props.options.length === 0 && dispatcher === undefined && props.starter === undefined) {
+    return null;
+  }
   const values = props.starter?.values ?? {};
   const choose = (id: string) => {
     if (id === OPEN_DISPATCHER) {
@@ -118,9 +154,9 @@ export function NewChatStarterBar(props: {
     props.onSelectWorkspace(picked.starter.workspace === "worktree" ? "worktree" : "local");
   };
   const threadRole = m(msg({ context: "new thread role, a plain thread" })`Thread`);
-  const roleLabel = option?.starter.label ?? threadRole;
+  const roleLabel = option?.starter.label ?? props.starter?.skillName ?? threadRole;
   const items = [
-    menuItem(THREAD_ROLE, threadRole, option === undefined),
+    menuItem(THREAD_ROLE, threadRole, props.starter === undefined),
     ...props.options.map(({ skillName, starter }) =>
       menuItem(
         `role:skill:${skillName}`,

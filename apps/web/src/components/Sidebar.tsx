@@ -4294,6 +4294,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               routeRowThreadKey === threadShellKey(outline.lead)
                             }
                             onOpenLead={handleThreadClickStable}
+                            leadRenamingTitle={
+                              outline.lead !== undefined &&
+                              renamingThreadKey === threadShellKey(outline.lead)
+                                ? renamingTitle
+                                : null
+                            }
+                            onStartRename={startThreadRename}
+                            onRenameTitleChange={setRenamingTitle}
+                            onCommitRename={commitThreadRename}
+                            onCancelRename={cancelThreadRename}
                             onSettle={() => {
                               if (!checkThreadOperations(outline.members, true, messages)) return;
                               if (outline.section === "settled") {

@@ -46,6 +46,7 @@ import {
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
+import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -1808,16 +1809,48 @@ describe("sidebar thread group lead", () => {
     expect(screen.container.querySelector('[data-testid="sidebar-row-outline"]')).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show threads in Fleet" }));
 
-    // Folding the group while a member is open hides that member too; the heading marks the spot.
-    vi.mocked(useThreadRouteTarget).mockReturnValue({
-      kind: "server",
-      threadRef: scopeThreadRef(proj.environmentId, ThreadId.make("member-thread")),
-    });
-    await screen.rerender(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
+    // The heading opens the lead, so arrow keys fold the group through its chevron.
+    heading().focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect
+      .element(screen.getByRole("button", { name: "Show threads in Fleet" }))
+      .toBeInTheDocument();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect
+      .element(screen.getByRole("button", { name: "Hide threads in Fleet" }))
+      .toBeInTheDocument();
+    // The lead has no row, so its heading renames it.
+    const session = await vi.importActual<typeof import("../state/session")>("../state/session");
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    // Still calls the real hook, so the rows' hooks keep their order.
+    vi.mocked(useEnvironmentScope).mockImplementation(
+      (...args) => session.useEnvironmentScope(...args) || true,
     );
+    stack.defer(() => {
+      vi.mocked(readEnvironmentScope).mockRestore();
+      vi.mocked(useEnvironmentScope).mockRestore();
+    });
+    heading().focus();
+    await userEvent.keyboard("{F2}");
+    await expect
+      .element(screen.getByRole("textbox", { name: "Thread title" }))
+      .toHaveValue("Sync engine");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => heading()?.textContent).toContain("Sync engine");
+
+    const openThread = async (threadId: string) => {
+      vi.mocked(useThreadRouteTarget).mockReturnValue({
+        kind: "server",
+        threadRef: scopeThreadRef(proj.environmentId, ThreadId.make(threadId)),
+      });
+      await screen.rerender(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+    };
+    // Folding the group while a member is open hides that member too; the heading marks the spot.
+    await openThread("member-thread");
     await expect
       .poll(() => screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]').length)
       .toBe(1);
@@ -1826,6 +1859,13 @@ describe("sidebar thread group lead", () => {
       .poll(() => screen.container.querySelector('[data-testid="sidebar-row-outline"]'))
       .toBeNull();
     expect(heading().className).toContain("bg-sidebar-row-active/50");
+    // Opening another thread ends that fold, so coming back reveals the member like any other.
+    await openThread("lead-thread");
+    await expect.poll(() => heading().getAttribute("aria-current")).toBe("page");
+    await openThread("member-thread");
+    await expect
+      .poll(() => screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]').length)
+      .toBe(1);
   });
 });
 

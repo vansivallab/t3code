@@ -9,9 +9,11 @@ import {
   type ThreadStarterOption,
 } from "@t3tools/client-runtime/thread-starters";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type { ThreadStarterField } from "@t3tools/contracts/threadStarter";
 import type { MenuAction } from "@react-native-menu/menu";
+import { useAtomMount } from "@effect/atom-react";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
@@ -19,6 +21,7 @@ import { ComposerInlineControl } from "../../components/ComposerToolbar";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { useThreadShells } from "../../state/entities";
+import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { updateComposerDraftSettings, useComposerDraft } from "../../state/use-composer-drafts";
 import { ThreadLabelBadge } from "./ThreadLabelBadge";
 
@@ -32,6 +35,37 @@ export function newTaskStarterOptions(
       resolveProviderSkillsForCwd(provider, projectCwd),
     ),
   );
+}
+
+/**
+ * Asks every usable provider to scan the project's folder for skills, as the composer does for
+ * its own provider, so roles from a folder no other surface has scanned still list.
+ */
+export function NewTaskStarterSkillScans(props: {
+  readonly serverConfig: ServerConfig | null | undefined;
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string;
+}) {
+  if (props.cwd === "") return null;
+  return (props.serverConfig?.providers ?? [])
+    .filter((provider) => provider.enabled && provider.installed)
+    .map((provider) => (
+      <ProviderSkillScan
+        key={provider.instanceId}
+        environmentId={props.environmentId}
+        instanceId={provider.instanceId}
+        cwd={props.cwd}
+      />
+    ));
+}
+
+function ProviderSkillScan(props: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly cwd: string;
+}) {
+  useAtomMount(providerWorkspaceSnapshotRefresh(props));
+  return null;
 }
 
 /** Live threads of one machine, as starter `thread` fields and the dispatcher lookup see them. */
@@ -68,7 +102,11 @@ export function NewTaskStarterBar(props: {
   const dispatcherId = threadsWithBadge(candidates, "dispatcher")[0]?.threadId;
   const dispatcher = threads.find((thread) => thread.id === dispatcherId);
   const option = props.options.find((entry) => entry.skillName === draftStarter?.skillName);
-  if (props.draftKey === null || (props.options.length === 0 && dispatcher === undefined)) {
+  // A role whose skill is not listed (yet) still shows, so it can be switched back to Thread.
+  if (
+    props.draftKey === null ||
+    (props.options.length === 0 && dispatcher === undefined && draftStarter === undefined)
+  ) {
     return null;
   }
   const draftKey = props.draftKey;
@@ -103,7 +141,7 @@ export function NewTaskStarterBar(props: {
       id: THREAD_ROLE,
       title: gt({ context: "new thread role, a plain thread" })`Thread`,
       image: "square.and.pencil",
-      state: option ? "off" : "on",
+      state: draftStarter ? "off" : "on",
     },
     ...props.options.map(({ skillName, starter }) => ({
       id: `role:skill:${skillName}`,
@@ -116,7 +154,9 @@ export function NewTaskStarterBar(props: {
       : []),
   ];
   const roleLabel =
-    option?.starter.label ?? gt({ context: "new thread role, a plain thread" })`Thread`;
+    option?.starter.label ??
+    draftStarter?.skillName ??
+    gt({ context: "new thread role, a plain thread" })`Thread`;
   return (
     <View className="gap-1 px-2 pb-1">
       <View className="flex-row items-center gap-1">

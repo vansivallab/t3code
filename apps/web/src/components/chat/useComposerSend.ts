@@ -1103,6 +1103,14 @@ export function useComposerSend(input: ComposerSendInput) {
       setThreadError(threadIdForSend, m(msg("Write the request in the composer, then send.")));
       return;
     }
+    // Fan-out would start untitled, unlabeled threads outside the role's group.
+    if (starterPlan?.kind === "launch" && multipleModelSelections !== null) {
+      setThreadError(
+        threadIdForSend,
+        m(msg("A role starts one thread. Choose one model, then send.")),
+      );
+      return;
+    }
     if (starterPlan?.kind === "route") {
       if (!composerHoldsOnlyText) {
         setThreadError(
@@ -1113,7 +1121,22 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       const routeRef = scopeThreadRef(environmentId, ThreadId.make(starterPlan.threadId));
       const routeThread = readThreadShell(routeRef);
+      const routeSnapshot = snapshotComposerSend({
+        prompt: promptForSend,
+        images: composerImages,
+        files: composerFiles,
+        terminalContexts: composerTerminalContexts,
+        sendableTerminalContexts: sendableComposerTerminalContexts,
+        previewAnnotations: composerPreviewAnnotations,
+        reviewComments: composerReviewComments,
+        threadContexts: composerThreadContexts,
+        environmentContexts: composerEnvironmentContexts,
+        replyTo,
+      });
       sendInFlightRef.current = true;
+      // Cleared at send like any message, so text typed while it goes out is a new draft.
+      clearComposerDraftContent(composerDraftTarget);
+      writeToEditor("");
       const routed = await startThreadTurn({
         environmentId,
         input: {
@@ -1132,14 +1155,32 @@ export function useComposerSend(input: ComposerSendInput) {
         sendInFlightRef.current = false;
       });
       if (routed._tag === "Failure") {
+        restoreComposerDraft(composerDraftTarget, { ...routeSnapshot, draftText: promptAtSend });
+        writeToEditor(
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ??
+            promptAtSend,
+        );
         setThreadError(
           threadIdForSend,
           m(msg`Could not send to ${{ thread: routeThread?.title ?? starterPlan.threadId }}.`),
         );
         return;
       }
-      await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(routeRef) });
-      if (draftId !== null) useComposerDraftStore.getState().clearDraftThread(draftId);
+      if (isCurrentRouteThread()) {
+        await navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(routeRef),
+        });
+      }
+      // Text or field edits made while it sent were not in the message, so that draft stays.
+      const store = useComposerDraftStore.getState();
+      if (
+        draftId !== null &&
+        store.getDraftSession(draftId)?.starter === sendingStarter &&
+        !composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget))
+      ) {
+        store.clearDraftThread(draftId);
+      }
       return;
     }
     const starterLaunch =
@@ -1150,8 +1191,7 @@ export function useComposerSend(input: ComposerSendInput) {
             randomUUID,
           )
         : null;
-    const sendSnapshot = snapshotComposerSend({
-      prompt: starterPlan?.kind === "launch" ? starterPlan.message : promptForSend,
+    const sendContents = {
       images: composerImages,
       files: composerFiles,
       terminalContexts: composerTerminalContexts,
@@ -1161,7 +1201,17 @@ export function useComposerSend(input: ComposerSendInput) {
       threadContexts: composerThreadContexts,
       environmentContexts: composerEnvironmentContexts,
       replyTo,
-    });
+    };
+    const draftSnapshot = snapshotComposerSend({ ...sendContents, prompt: promptForSend });
+    // A starter sends its rendered brief, but a failed send gives back the request the user typed,
+    // so a retry does not render the brief into itself.
+    const sendSnapshot =
+      starterPlan?.kind === "launch"
+        ? {
+            ...snapshotComposerSend({ ...sendContents, prompt: starterPlan.message }),
+            draftText: draftSnapshot.draftText,
+          }
+        : draftSnapshot;
     const {
       files: composerFilesSnapshot,
       attachments: composerAttachmentsSnapshot,
