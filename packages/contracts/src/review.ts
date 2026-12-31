@@ -130,6 +130,25 @@ export const ReviewDiffFileContentsResult = Schema.Struct({
 });
 export type ReviewDiffFileContentsResult = typeof ReviewDiffFileContentsResult.Type;
 
+/**
+ * Puts one file back the way it was at the diff's base: HEAD for uncommitted changes, the merge
+ * base for branch changes. The file is deleted when the base did not have it.
+ */
+const ReviewDiscardFile = {
+  cwd: NonBlankString,
+  path: Schema.NonEmptyString,
+  previousPath: Schema.NullOr(Schema.NonEmptyString),
+};
+export const ReviewDiscardFileChangesInput = Schema.Union([
+  Schema.Struct({ ...ReviewDiscardFile, sourceKind: Schema.Literal("working-tree") }),
+  Schema.Struct({
+    ...ReviewDiscardFile,
+    sourceKind: Schema.Literal("branch-range"),
+    mergeBase: ReviewMergeBase,
+  }),
+]);
+export type ReviewDiscardFileChangesInput = typeof ReviewDiscardFileChangesInput.Type;
+
 export const ReviewDiffPreviewResult = Schema.Struct({
   cwd: NonBlankString,
   generatedAt: Schema.DateTimeUtc,

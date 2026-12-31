@@ -90,6 +90,7 @@ import * as ServerConfig from "../config.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { windowsMountFor } from "../workspace/windowsDriveMount.ts";
 
+const WORKING_TREE_CONTENT_DIGEST_MAX_FILES = 500;
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
 
 function filterPrivateCheckpointRefs(stdout: string): string {
@@ -5055,6 +5056,33 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
+  // A changed file that changes again can keep its line counts; its size or time moves, so status
+  // still differs and readers of the working tree re-read it.
+  const workingTreeContentDigest = (
+    root: string,
+    files: ReadonlyArray<{ readonly path: string }>,
+  ) =>
+    Effect.forEach(
+      files.slice(0, WORKING_TREE_CONTENT_DIGEST_MAX_FILES),
+      (file) =>
+        fileSystem.stat(path.join(root, file.path)).pipe(
+          Effect.map(
+            (info) =>
+              `${file.path}:${info.size}:${Option.match(info.mtime, {
+                onNone: () => "",
+                onSome: (mtime) => mtime.getTime(),
+              })}`,
+          ),
+          Effect.orElseSucceed(() => `${file.path}:-`),
+        ),
+      { concurrency: 16 },
+    ).pipe(
+      Effect.flatMap((tokens) =>
+        digest.digest(Digest.sha256, new TextEncoder().encode(tokens.join("\0"))),
+      ),
+      Effect.map((hash) => Hex.encode(hash).slice(0, 32)),
+    );
+
   const readStatusDetailsLocal = Effect.fn("readStatusDetailsLocal")(function* (
     cwd: string,
     options?: GitVcsDriver.GitLocalStatusOptions,
@@ -5664,6 +5692,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       files.push({ path: filePath, insertions: 0, deletions: 0 });
     }
     files.sort((a, b) => a.path.localeCompare(b.path));
+    const contentDigest =
+      files.length === 0
+        ? undefined
+        : yield* workingTreeContentDigest(repositoryPaths?.worktreeRoot ?? cwd, files);
 
     return {
       isRepo: true,
@@ -5676,6 +5708,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       workingTree: {
         ...(repositoryPaths?.worktreeRoot ? { rootPath: repositoryPaths.worktreeRoot } : {}),
         files,
+        ...(contentDigest ? { contentDigest } : {}),
         insertions,
         deletions,
       },

@@ -19,7 +19,11 @@ import {
 } from "@t3tools/client-runtime/change-request-links";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
-import { useProjects, useQuietThreadShell } from "~/state/entities";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { useProject, useProjects, useQuietThreadShell } from "~/state/entities";
+import { useEnvironmentQuery } from "~/state/query";
+import { useVcsPullAction } from "~/state/sourceControlActions";
+import { vcsEnvironment } from "~/state/vcs";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { setThreadDetailsExpanded, useThreadDetailsExpanded } from "~/threadDetailsExpandedStore";
@@ -204,6 +208,63 @@ export function ThreadDetailsThreadPrRows({
       onOpen={(event) => openPrLink(event, url)}
       composerTarget={composerTarget}
       {...(onActed ? { onActed } : {})}
+    />
+  );
+}
+
+/** The thread's pull request on one line, with the next thing to do about it. */
+export function ThreadPullRequestBar({
+  threadRef,
+  composerTarget,
+}: {
+  threadRef: ScopedThreadRef;
+  composerTarget?: ComposerThreadTarget | undefined;
+}) {
+  const thread = useQuietThreadShell(threadRef);
+  const project = useProject(
+    thread ? scopeProjectRef(threadRef.environmentId, thread.projectId) : null,
+  );
+  const cwd = thread?.worktreePath ?? project?.workspaceRoot ?? null;
+  const statusQuery = useEnvironmentQuery(
+    cwd === null
+      ? null
+      : vcsEnvironment.status({ environmentId: threadRef.environmentId, input: { cwd } }),
+  );
+  const status = statusQuery.data;
+  const displayed = useThreadDisplayedPullRequest(
+    threadRef.environmentId,
+    thread,
+    status?.pr ?? null,
+    status?.sourceControlProvider,
+  );
+  const pullAction = useVcsPullAction({ environmentId: threadRef.environmentId, cwd });
+  const openPrLink = useOpenPrLink(threadRef);
+  const { currentLink, pr, number, url } = displayed;
+  if (number === undefined || url === undefined) return null;
+  const behind = (status?.behindCount ?? 0) > 0 && status?.hasUpstream !== false;
+  return (
+    <ThreadDetailsPrRow
+      variant="bar"
+      environmentId={threadRef.environmentId}
+      pr={pr}
+      number={number}
+      reference={currentLink}
+      status={displayed.status}
+      project={project}
+      label={`#${number}`}
+      onOpen={(event) => openPrLink(event, url)}
+      onActed={() => statusQuery.refresh()}
+      composerTarget={composerTarget}
+      pull={
+        behind && pullAction.isAllowed
+          ? {
+              pending: pullAction.isPending,
+              run: () => {
+                void pullAction.run().then(() => statusQuery.refresh());
+              },
+            }
+          : null
+      }
     />
   );
 }

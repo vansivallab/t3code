@@ -239,6 +239,26 @@ fragment PullRequestCoreFields on PullRequest {
   }
 }
 
+# Deployments with a page to open, such as review apps and previews, are recorded on the head.
+fragment PullRequestHeadDeployments on PullRequest {
+  headDeployments: commits(last: 1) {
+    nodes {
+      commit {
+        deployments(first: 10, orderBy: { field: CREATED_AT, direction: DESC }) {
+          nodes {
+            environment
+            latestStatus {
+              state
+              environmentUrl
+              updatedAt
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 # The detail of a pull request with the viewer's standing on it. Pull refs let the comparison
 # (`$headRef` is `refs/pull/<number>/head`) share this read without first resolving a fork branch.
 query PullRequestCore(
@@ -258,6 +278,7 @@ query PullRequestCore(
     viewerPermission
     pullRequest(number: $number) {
       ...PullRequestCoreFields
+      ...PullRequestHeadDeployments
       stack @include(if: $branchRules) {
         baseRefName
       }
@@ -298,6 +319,7 @@ query PullRequestOverview(
     }
     pullRequest(number: $number) {
       ...PullRequestOverviewFields
+      ...PullRequestHeadDeployments
       stack {
         baseRefName
       }
@@ -341,6 +363,7 @@ query PullRequestCoreEnterprise(
     viewerPermission
     pullRequest(number: $number) {
       ...PullRequestCoreFields
+      ...PullRequestHeadDeployments
       baseRef {
         compare(headRef: $headRef) {
           behindBy

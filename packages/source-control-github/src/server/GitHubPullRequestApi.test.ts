@@ -117,6 +117,7 @@ const coreResponse = (pullRequest: Readonly<Record<string, unknown>> = {}) => ({
         reviewRequests: { nodes: [] },
         labels: { nodes: [] },
         commits: { nodes: [] },
+        headDeployments: { nodes: [] },
         ...pullRequest,
       },
     },

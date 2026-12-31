@@ -3,10 +3,17 @@ import { useAtomValue } from "@effect/atom-react";
 
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { createReviewDiffCache } from "@t3tools/client-runtime/review-diff-reuse";
+import {
+  EMPTY_REVIEW_VIEWED_FILES,
+  type ReviewViewedFiles,
+} from "@t3tools/client-runtime/review-viewed-files";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { clearReviewCommentTarget } from "./reviewCommentSelection";
 import type { MessageResolver } from "../../i18n/messages";
 import { buildReviewParsedDiff, type ReviewParsedDiff } from "./reviewModel";
@@ -44,12 +51,26 @@ const reviewRevealedLargeFileIdsByThreadKeyAtom = Atom.family((threadKey: string
   ),
 );
 
-const reviewViewedFileIdsByThreadKeyAtom = Atom.family((threadKey: string) =>
-  Atom.make(EMPTY_REVIEW_SECTION_FILE_IDS).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`mobile:review:viewed-file-ids:${threadKey}`),
-  ),
-);
+const reviewViewedFilesAtom = Atom.make((get) => {
+  const preferences = get(mobilePreferencesAtom);
+  return AsyncResult.isSuccess(preferences)
+    ? (preferences.value.reviewViewedFiles ?? EMPTY_REVIEW_VIEWED_FILES)
+    : EMPTY_REVIEW_VIEWED_FILES;
+}).pipe(Atom.withLabel("mobile:review:viewed-files"));
+
+/** Files marked viewed on this device, and a way to change them that composes with other saves. */
+export function useReviewViewedFiles() {
+  const viewedFiles = useAtomValue(reviewViewedFilesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const updateViewedFiles = (update: (current: ReviewViewedFiles) => ReviewViewedFiles) => {
+    void savePreferences({
+      transform: (current) => ({
+        reviewViewedFiles: update(current.reviewViewedFiles ?? EMPTY_REVIEW_VIEWED_FILES),
+      }),
+    });
+  };
+  return { viewedFiles, updateViewedFiles };
+}
 
 export const MAX_CACHED_REVIEW_DIFFS = 8;
 // This bounds source string length, not the parsed or native heap size.
@@ -70,7 +91,6 @@ export interface ReviewCacheForThread {
   readonly revealedLargeFileIdsBySection: Readonly<
     Record<string, ReadonlyArray<string> | undefined>
   >;
-  readonly viewedFileIdsBySection: Readonly<Record<string, ReadonlyArray<string> | undefined>>;
 }
 
 function buildThreadKey(input: {
@@ -106,16 +126,12 @@ export function useReviewCacheForThread(input: {
       ? reviewRevealedLargeFileIdsByThreadKeyAtom(threadKey)
       : EMPTY_REVIEW_SECTION_FILE_IDS_ATOM,
   );
-  const viewedFileIdsBySection = useAtomValue(
-    threadKey ? reviewViewedFileIdsByThreadKeyAtom(threadKey) : EMPTY_REVIEW_SECTION_FILE_IDS_ATOM,
-  );
 
   return {
     threadKey,
     selectedSectionId,
     expandedFileIdsBySection,
     revealedLargeFileIdsBySection,
-    viewedFileIdsBySection,
   };
 }
 
@@ -141,20 +157,6 @@ export function updateReviewExpandedFileIds(
   update: (current: ReadonlyArray<string> | undefined) => ReadonlyArray<string> | undefined,
 ): void {
   const atom = reviewExpandedFileIdsByThreadKeyAtom(threadKey);
-  const current = appAtomRegistry.get(atom);
-  const nextValue = update(current[sectionId]);
-  appAtomRegistry.set(atom, {
-    ...current,
-    [sectionId]: nextValue,
-  });
-}
-
-export function updateReviewViewedFileIds(
-  threadKey: string,
-  sectionId: string,
-  update: (current: ReadonlyArray<string> | undefined) => ReadonlyArray<string> | undefined,
-): void {
-  const atom = reviewViewedFileIdsByThreadKeyAtom(threadKey);
   const current = appAtomRegistry.get(atom);
   const nextValue = update(current[sectionId]);
   appAtomRegistry.set(atom, {

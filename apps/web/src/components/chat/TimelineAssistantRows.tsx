@@ -7,18 +7,19 @@ import {
   readAloudHighlightRoot,
 } from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, type RunId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { turnChanges, turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   agentDelegateWorktrees,
   agentGitDirectories,
   agentWorkingDirectories,
 } from "@t3tools/client-runtime/workspace-basename-lookup";
-import { T, useGT, useMessages } from "gt-react";
+import { T, part, plural, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
-import { type ChatMessage } from "../../types";
+import { type ChatMessage, type TurnDiffSummary } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
+import { FileDiffIcon, GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -28,6 +29,7 @@ import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { DiffStatLabel } from "./DiffStatLabel";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
@@ -131,6 +133,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             message={row.message}
             showCopyButton={row.showAssistantCopyButton}
             copyStreaming={row.assistantCopyStreaming}
+            turnDiffSummary={row.assistantTurnDiffSummary}
           />
         ) : null}
       </div>
@@ -257,6 +260,7 @@ export function AssistantMetaTimelineRow({
         message={row.message}
         showCopyButton={row.showAssistantCopyButton}
         copyStreaming={row.assistantCopyStreaming}
+        turnDiffSummary={row.assistantTurnDiffSummary}
         alwaysVisible
       />
     </div>
@@ -269,6 +273,7 @@ function AssistantMessageMeta({
   message,
   showCopyButton,
   copyStreaming,
+  turnDiffSummary,
   alwaysVisible = false,
 }: {
   className?: string;
@@ -276,52 +281,96 @@ function AssistantMessageMeta({
   message: ChatMessage;
   showCopyButton: boolean;
   copyStreaming: boolean;
+  turnDiffSummary?: TurnDiffSummary | undefined;
   alwaysVisible?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const m = useMessages();
 
+  const turnChangesButton =
+    !message.streaming && turnDiffSummary && ctx.onOpenTurnDiff ? (
+      <TurnChangesButton summary={turnDiffSummary} onOpen={ctx.onOpenTurnDiff} />
+    ) : null;
+
   return (
-    <div
-      className={cn(
-        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
-          ? "opacity-100"
-          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100",
-        className,
-      )}
-    >
-      {projectedItem && projectedItem.item.status !== "completed" ? (
-        <AssistantStatusBadge status={projectedItem.item.status} />
-      ) : null}
-      <AssistantCopyButton
-        message={message}
-        showCopyButton={showCopyButton}
-        streaming={copyStreaming}
-      />
-      {projectedItem?.item.type === "assistant_message" ? (
-        <AssistantForkButton projectedItem={projectedItem} />
-      ) : null}
-      {!message.streaming && projectedItem ? (
-        <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
-      ) : null}
-      {!copyStreaming && message.text?.trim() && (
-        <ReadAloudButton
-          id={`${ctx.routeThreadKey}:${message.id}`}
-          text={message.text}
-          environmentId={ctx.activeThreadEnvironmentId}
-          windowsDrivePaths={ctx.windowsDrivePaths}
+    <div className={cn("flex items-center gap-2", className)}>
+      {/* What the turn changed stays in view; the rest appears on hover. */}
+      {turnChangesButton}
+      <div
+        className={cn(
+          "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
+          alwaysVisible
+            ? "opacity-100"
+            : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100",
+        )}
+      >
+        {projectedItem && projectedItem.item.status !== "completed" ? (
+          <AssistantStatusBadge status={projectedItem.item.status} />
+        ) : null}
+        <AssistantCopyButton
+          message={message}
+          showCopyButton={showCopyButton}
+          streaming={copyStreaming}
         />
-      )}
-      {!message.streaming && (
-        <SharedTooltipTrigger
-          render={<p className="text-muted-foreground text-xs tabular-nums" />}
-          label={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
-        >
-          {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}
-        </SharedTooltipTrigger>
-      )}
+        {projectedItem?.item.type === "assistant_message" ? (
+          <AssistantForkButton projectedItem={projectedItem} />
+        ) : null}
+        {!message.streaming && projectedItem ? (
+          <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
+        ) : null}
+        {!copyStreaming && message.text?.trim() && (
+          <ReadAloudButton
+            id={`${ctx.routeThreadKey}:${message.id}`}
+            text={message.text}
+            environmentId={ctx.activeThreadEnvironmentId}
+            windowsDrivePaths={ctx.windowsDrivePaths}
+          />
+        )}
+        {!message.streaming && (
+          <SharedTooltipTrigger
+            render={<p className="text-muted-foreground text-xs tabular-nums" />}
+            label={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
+          >
+            {formatDayAwareTimestamp(
+              message.updatedAt,
+              ctx.timestampFormat,
+              undefined,
+              undefined,
+              m,
+            )}
+          </SharedTooltipTrigger>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** What the turn changed, in one line; opens the Diff pane on that turn. */
+function TurnChangesButton({
+  summary,
+  onOpen,
+}: {
+  summary: TurnDiffSummary;
+  onOpen: (runId: RunId) => void;
+}) {
+  const gt = useGT();
+  if (!turnHasChanges(summary)) return null;
+  const { totals } = turnChanges(summary);
+  return (
+    <SharedTooltipTrigger
+      render={<Button size="xs" variant="ghost-muted" onClick={() => onOpen(summary.runId)} />}
+      label={gt`Show the changes from this turn`}
+    >
+      <FileDiffIcon aria-hidden />
+      {gt`${plural(
+        { count: totals.count },
+        {
+          one: part`${{ count: totals.count }} file`,
+          other: part`${{ count: totals.count }} files`,
+        },
+      )}`}
+      <DiffStatLabel additions={totals.additions} deletions={totals.deletions} />
+    </SharedTooltipTrigger>
   );
 }
 

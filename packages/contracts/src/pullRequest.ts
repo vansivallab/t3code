@@ -704,6 +704,23 @@ export const PullRequestMergeQueueRemoval = Schema.Struct({
 });
 export type PullRequestMergeQueueRemoval = typeof PullRequestMergeQueueRemoval.Type;
 
+export const PullRequestDeploymentState = Schema.Literals([
+  "active",
+  "pending",
+  "failure",
+  "inactive",
+]);
+export type PullRequestDeploymentState = typeof PullRequestDeploymentState.Type;
+
+/** A deployment of the head commit with a URL to open, such as a review app or preview. */
+export const PullRequestDeployment = Schema.Struct({
+  environment: TrimmedNonEmptyString,
+  url: TrimmedNonEmptyString,
+  state: PullRequestDeploymentState,
+  updatedAt: Schema.optional(IsoDateTime),
+});
+export type PullRequestDeployment = typeof PullRequestDeployment.Type;
+
 export const PullRequestDetail = Schema.Struct({
   provider: SourceControlProviderKind,
   capabilities: PullRequestCapabilities,
@@ -757,6 +774,8 @@ export const PullRequestDetail = Schema.Struct({
   maintainerCanModify: Schema.optional(Schema.Boolean),
   /** Absent where the host has no private pull requests or names no visibility. */
   visibility: Schema.optional(PullRequestVisibility),
+  /** Newest first, one per environment. Absent where the host does not report deployments. */
+  deployments: Schema.optional(Schema.Array(PullRequestDeployment)),
 });
 export type PullRequestDetail = typeof PullRequestDetail.Type;
 

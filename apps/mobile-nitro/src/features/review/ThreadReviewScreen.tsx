@@ -1,4 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  isReviewFileViewed,
+  orderReviewFilesViewedLast,
+  reviewFileIdentity,
+  reviewViewedFileKey,
+  setReviewFileViewed,
+} from "@t3tools/client-runtime/review-viewed-files";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { reviewTurnDiffText } from "@t3tools/client-runtime/state/thread-repositories";
 import { buildCheckpointDiffTargets } from "@t3tools/client-runtime/state/threads";
@@ -7,6 +15,7 @@ import {
   revisionedQuery,
   workingTreeStatusRevision,
 } from "@t3tools/client-runtime/state/revisionedQuery";
+import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { VcsStatusResult } from "@t3tools/contracts/git";
@@ -31,11 +40,12 @@ import {
 } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { useFilesystemReadAccess } from "../../state/filesystem.ts";
-import { formatQueryError } from "../../state/forge.ts";
+import { commandError, formatQueryError } from "../../state/forge.ts";
 import { useOptionalAtomValue } from "../../state/optionalAtom.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { reviewEnvironment } from "../../state/review.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
 import {
   addReviewComment,
@@ -48,7 +58,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { alert, chooseOption } from "../../ui/uikit.ts";
+import { alert, chooseOption, confirm, showAlert } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { useThreadWorkspace } from "../files/threadWorkspace.ts";
 import { ChangedFilesInspectorPane } from "./ChangedFilesInspectorPane.tsx";
@@ -241,21 +251,111 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
         .map(inlineReviewComment),
     [pending, section?.id],
   );
-  const data = useMemo(
-    () => getCachedNativeReviewDiffData({ parsedDiff: parsed, comments, locale, resolve: m }),
-    [parsed, comments, locale, m],
-  );
 
   const defaultWordWrap = useAtomValue(preferencesAtom, (p) => p.codeWordBreak);
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
   const wordWrap = wordWrapOverride ?? defaultWordWrap;
   const setWordWrap = (update: (current: boolean) => boolean) =>
     setWordWrapOverride((current) => update(current ?? defaultWordWrap));
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  // Viewed files start collapsed; these are the files opened or closed against that.
+  const [collapseToggles, setCollapseToggles] = useState<ReadonlySet<string>>(new Set());
   const [collapsedComments, setCollapsedComments] = useState<ReadonlySet<string>>(new Set());
-  // Like apps/mobile's review sheet, viewed marks are the reader's own and last for the screen.
-  const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set());
   const handle = useRef<ReviewDiffHandle | null>(null);
+
+  const viewedFiles = useAtomValue(preferencesAtom, (p) => p.reviewViewedFiles);
+  const viewedScope = section === null ? null : `${environmentId}:${threadId}:${section.id}`;
+  const fileMarks = useMemo(() => {
+    const marks = new Map<string, { readonly key: string; readonly identity: string }>();
+    if (viewedScope === null || parsed.kind !== "files") return marks;
+    const stats = new Map(files?.map((stat) => [stat.path, stat]));
+    for (const file of parsed.files) {
+      marks.set(file.id, {
+        key: reviewViewedFileKey(viewedScope, file.path),
+        identity: reviewFileIdentity(stats.get(file.path) ?? file),
+      });
+    }
+    return marks;
+  }, [parsed, files, viewedScope]);
+  const viewed = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [fileId, mark] of fileMarks) {
+      if (isReviewFileViewed(viewedFiles, mark.key, mark.identity)) ids.add(fileId);
+    }
+    return ids;
+  }, [fileMarks, viewedFiles]);
+  // Viewed files go last in both the changed-files list and the diff, so what is left comes first.
+  const ordered = useMemo(() => {
+    if (parsed.kind !== "files") return parsed;
+    const orderedFiles = orderReviewFilesViewedLast(parsed.files, (file) => viewed.has(file.id));
+    return orderedFiles === parsed.files ? parsed : { ...parsed, files: orderedFiles };
+  }, [parsed, viewed]);
+  const data = useMemo(
+    () => getCachedNativeReviewDiffData({ parsedDiff: ordered, comments, locale, resolve: m }),
+    [ordered, comments, locale, m],
+  );
+  const collapsed = data.files.flatMap((file) =>
+    viewed.has(file.id) === collapseToggles.has(file.id) ? [] : [file.id],
+  );
+  const toggleViewed = (fileId: string) => {
+    const mark = fileMarks.get(fileId);
+    if (mark === undefined) return;
+    void savePreferences({
+      reviewViewedFiles: setReviewFileViewed(
+        readPreferences().reviewViewedFiles,
+        mark.key,
+        mark.identity,
+        !viewed.has(fileId),
+      ),
+    });
+    // Marking a file viewed closes it; unmarking opens it again.
+    setCollapseToggles((current) => withMember(current, fileId, false));
+  };
+
+  const canDiscard = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const discardBase =
+    !canDiscard || gitCwd === null || section === null
+      ? null
+      : section.kind === "working-tree"
+        ? { sourceKind: "working-tree" as const }
+        : section.kind === "branch-range" && section.source?.mergeBase !== undefined
+          ? { sourceKind: "branch-range" as const, mergeBase: section.source.mergeBase }
+          : null;
+  const discardFile =
+    discardBase === null || gitCwd === null
+      ? null
+      : async (fileId: string) => {
+          const file = parsed.kind === "files" ? parsed.files.find((f) => f.id === fileId) : null;
+          if (file == null) return;
+          const confirmed = await confirm({
+            title: m(msg`Discard changes to ${{ path: file.path }}?`),
+            message: m(
+              msg("The file goes back to how it was before these changes. This can't be undone."),
+            ),
+            confirmText: m(msg("Discard")),
+            destructive: true,
+          });
+          if (!confirmed) return;
+          const result = await runAtomCommand(
+            appAtomRegistry,
+            reviewEnvironment.discardFileChanges,
+            {
+              environmentId,
+              input: {
+                cwd: gitCwd,
+                path: file.path,
+                previousPath: file.previousPath,
+                ...discardBase,
+              },
+            },
+            { reportFailure: false },
+          );
+          if (AsyncResult.isFailure(result)) {
+            void showAlert(m(msg("Could not discard changes")), commandError(result) ?? "");
+            return;
+          }
+          const { atom } = previewFor(discardBase.sourceKind);
+          if (atom !== null) appAtomRegistry.refresh(atom);
+        };
 
   const scope =
     section === null
@@ -380,13 +480,44 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       : null;
 
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
+  // The diff reports no file while scrolled to its top, where the first file starts.
+  const [visibleFileId, setVisibleFileId] = useState<string | null>(null);
+  const visibleFile = data.files.find((file) => file.id === visibleFileId) ?? data.files[0] ?? null;
+  const fileMenu =
+    visibleFile === null
+      ? null
+      : {
+          title: visibleFile.path,
+          items: [
+            viewed.has(visibleFile.id)
+              ? {
+                  id: "unview",
+                  title: m(msg("Mark as not viewed")),
+                  icon: "circle",
+                  onPress: () => toggleViewed(visibleFile.id),
+                }
+              : {
+                  id: "view",
+                  title: m(msg("Mark as viewed")),
+                  icon: "checkmark.circle",
+                  onPress: () => toggleViewed(visibleFile.id),
+                },
+            ...(discardFile === null
+              ? []
+              : [
+                  {
+                    id: "discard",
+                    title: m(msg("Discard changes")),
+                    icon: "arrow.uturn.backward",
+                    destructive: true,
+                    onPress: () => void discardFile(visibleFile.id),
+                  },
+                ]),
+          ],
+        };
   const scrollToChangedFile = (fileId: string) => {
     setSelectedFileId(fileId);
-    setCollapsed((current) => {
-      const next = new Set(current);
-      next.delete(fileId);
-      return next;
-    });
+    setCollapseToggles((current) => withMember(current, fileId, viewed.has(fileId)));
     handle.current?.scrollToFile(fileId);
   };
   const jumpToFile = () => {
@@ -407,7 +538,8 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       scrollToChangedFile(file.id);
     });
   };
-  const filesRevision = `${sectionKey}:${data.files.length}:${viewed.size}:${selectedFileId ?? ""}`;
+  // Which files are viewed sets the list's order, so the pane re-renders when that set changes.
+  const filesRevision = `${sectionKey}:${data.files.length}:${[...viewed].join("\n")}:${selectedFileId ?? ""}:${discardFile === null ? 0 : 1}`;
   const inspectorConfig: SplitInspectorConfig | null =
     !canUseInspector || data.files.length === 0
       ? null
@@ -425,6 +557,8 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
                   viewedIds={viewed}
                   selectedFileId={selectedFileId}
                   onSelectFile={scrollToChangedFile}
+                  onToggleViewedFile={toggleViewed}
+                  onDiscardFile={discardFile === null ? null : (fileId) => void discardFile(fileId)}
                 />
               ),
             },
@@ -443,6 +577,9 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
   const commentCount = pending.length;
   const subtitle = [
     section?.subtitle,
+    data.files.length > 0
+      ? m(msg`${{ viewed: viewed.size }} of ${{ total: data.files.length }} files viewed`)
+      : null,
     commentCount > 0
       ? m(
           msg`${plural({ count: commentCount }, { one: part`${{ count: commentCount }} comment`, other: part`${{ count: commentCount }} comments` })}`,
@@ -481,6 +618,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
             else jumpToFile();
           },
         }}
+        {...(fileMenu === null ? {} : { menu: fileMenu })}
         filters={{
           items: [
             ...baseSections.map((option) => ({
@@ -527,7 +665,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
               ? data.files.find((file) => file.path === target.path)?.id
               : undefined
           }
-          collapsedFileIds={[...collapsed]}
+          collapsedFileIds={collapsed}
           viewedFileIds={[...viewed]}
           selectedRowIds={selectedRowIds}
           collapsedCommentIds={[...collapsedComments]}
@@ -539,15 +677,9 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           onToggleComment={(commentId) =>
             setCollapsedComments((current) => toggled(current, commentId))
           }
-          onToggleFile={(fileId) => setCollapsed((current) => toggled(current, fileId))}
-          onToggleViewedFile={(fileId) => {
-            const marking = !viewed.has(fileId);
-            setViewed((current) => toggled(current, fileId));
-            // Marking a file viewed closes it; unmarking opens it again.
-            setCollapsed((current) =>
-              marking === current.has(fileId) ? current : toggled(current, fileId),
-            );
-          }}
+          onToggleFile={(fileId) => setCollapseToggles((current) => toggled(current, fileId))}
+          onToggleViewedFile={toggleViewed}
+          onVisibleFileChange={setVisibleFileId}
           onPullToRefresh={refresh}
         />
       )}
@@ -631,6 +763,10 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       ) : null}
     </View>
   );
+}
+
+function withMember(set: ReadonlySet<string>, id: string, member: boolean): ReadonlySet<string> {
+  return set.has(id) === member ? set : toggled(set, id);
 }
 
 function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {

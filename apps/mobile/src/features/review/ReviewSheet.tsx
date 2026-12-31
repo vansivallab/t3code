@@ -1,19 +1,32 @@
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { orderReviewFilesViewedLast } from "@t3tools/client-runtime/review-viewed-files";
 import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
-import { getReviewSectionIdForCheckpoint, type ReviewSectionItem } from "./reviewModel";
+import {
+  getReviewSectionIdForCheckpoint,
+  type ReviewParsedDiff,
+  type ReviewSectionItem,
+} from "./reviewModel";
 import { useReviewHeaderPresentation } from "./useReviewHeaderPresentation";
-import { T, useGT, Var, plural, part as gtPart } from "gt-react-native";
+import { T, useGT, useLocale, useMessages, Var, plural, part as gtPart } from "gt-react-native";
 import {
   type Ref,
   type ReactElement,
+  use,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,6 +39,8 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
+import { Menu } from "../../components/ui/Menu";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
@@ -48,13 +63,19 @@ import {
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
-import { useReviewCacheForThread } from "./reviewState";
+import { useReviewCacheForThread, useReviewViewedFiles } from "./reviewState";
+import { reviewEnvironment } from "../../state/review";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import {
   isNativeReviewDiffDrawEvent,
   type NativeReviewDiffViewHandle,
   resolveNativeReviewDiffView,
 } from "../diffs/nativeReviewDiffSurface";
-import { NATIVE_REVIEW_DIFF_CONTENT_WIDTH } from "./nativeReviewDiffAdapter";
+import {
+  getCachedNativeReviewDiffData,
+  NATIVE_REVIEW_DIFF_CONTENT_WIDTH,
+} from "./nativeReviewDiffAdapter";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
@@ -88,6 +109,8 @@ function ReviewHeader(
   const { panes } = useWorkspacePaneState();
   const presentation = useReviewHeaderPresentation(props);
   const gt = useGT();
+  // Without a column for it, the list opens as a sheet over the diff.
+  const changedFilesColumnVisible = panes.supportsAuxiliaryPane && panes.auxiliaryPaneVisible;
   const sectionAction = (section: ReviewSectionItem | null, title: string): AppBarMenuItem => ({
     id: section ? `section:${section.id}` : `unavailable:${title}`,
     title,
@@ -108,11 +131,11 @@ function ReviewHeader(
         props.showChangedFilesToggle
           ? [
               {
-                accessibilityLabel: panes.auxiliaryPaneVisible
+                accessibilityLabel: changedFilesColumnVisible
                   ? gt`Hide changed files`
                   : gt`Show changed files`,
                 icon: "sidebar.right",
-                selected: panes.auxiliaryPaneVisible,
+                selected: changedFilesColumnVisible,
                 onPress: toggleAuxiliaryPane,
               },
             ]
@@ -358,40 +381,90 @@ interface ReviewNavigatorFile {
 const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
   readonly file: ReviewNavigatorFile;
   readonly selected: boolean;
+  readonly viewed: boolean;
+  readonly canDiscard: boolean;
   readonly onSelectFile: (fileId: string | null) => void;
+  readonly onToggleViewed: (fileId: string) => void;
+  readonly onDiscard: (fileId: string) => void;
 }) {
-  const { file, selected, onSelectFile } = props;
+  const gt = useGT();
+  const { file, selected, viewed, onSelectFile, onToggleViewed, onDiscard } = props;
   const handlePress = () => {
     onSelectFile(selected ? null : file.id);
   };
+  const toggleViewed = () => onToggleViewed(file.id);
 
   return (
-    <PaneListItem selected={selected} onPress={handlePress}>
-      <Text
-        className={
-          selected
-            ? "text-xs font-t3-bold text-foreground"
-            : "text-xs font-t3-medium text-foreground-secondary"
-        }
-        numberOfLines={2}
-      >
-        {file.path}
-      </Text>
-      {file.additions > 0 || file.deletions > 0 ? (
-        <View className="mt-1 flex-row gap-2">
-          {file.additions > 0 ? (
-            <Text className="text-2xs font-t3-bold text-adaptive-emerald-700-300">
-              +{formatDiffCount(file.additions)}
+    <Menu
+      shouldOpenOnLongPress
+      title={file.path}
+      actions={[
+        {
+          id: "viewed",
+          title: viewed ? gt`Mark as not viewed` : gt`Mark as viewed`,
+          image: viewed ? "circle" : "checkmark.circle",
+        },
+        ...(props.canDiscard
+          ? [
+              {
+                id: "discard",
+                title: gt`Discard changes`,
+                image: "arrow.uturn.backward",
+                attributes: { destructive: true },
+              },
+            ]
+          : []),
+      ]}
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "viewed") toggleViewed();
+        else if (nativeEvent.event === "discard") onDiscard(file.id);
+      }}
+    >
+      <PaneListItem selected={selected} onPress={handlePress}>
+        <View className="flex-row items-center gap-2">
+          <View className={viewed && !selected ? "min-w-0 flex-1 opacity-60" : "min-w-0 flex-1"}>
+            <Text
+              className={
+                selected
+                  ? "text-xs font-t3-bold text-foreground"
+                  : "text-xs font-t3-medium text-foreground-secondary"
+              }
+              numberOfLines={2}
+            >
+              {file.path}
             </Text>
-          ) : null}
-          {file.deletions > 0 ? (
-            <Text className="text-2xs font-t3-bold text-adaptive-rose-700-300">
-              −{formatDiffCount(file.deletions)}
-            </Text>
-          ) : null}
+            {file.additions > 0 || file.deletions > 0 ? (
+              <View className="mt-1 flex-row gap-2">
+                {file.additions > 0 ? (
+                  <Text className="text-2xs font-t3-bold text-adaptive-emerald-700-300">
+                    +{formatDiffCount(file.additions)}
+                  </Text>
+                ) : null}
+                {file.deletions > 0 ? (
+                  <Text className="text-2xs font-t3-bold text-adaptive-rose-700-300">
+                    −{formatDiffCount(file.deletions)}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel={gt`Viewed`}
+            accessibilityState={{ checked: viewed }}
+            hitSlop={10}
+            onPress={toggleViewed}
+          >
+            <SymbolView
+              name={viewed ? "checkmark.circle.fill" : "circle"}
+              size={18}
+              tintColorClassName={viewed ? "accent-primary-text" : "accent-icon-muted"}
+              type="monochrome"
+            />
+          </Pressable>
         </View>
-      ) : null}
-    </PaneListItem>
+      </PaneListItem>
+    </Menu>
   );
 };
 
@@ -402,11 +475,26 @@ interface ReviewFileNavigatorHandle {
 interface ReviewFileNavigatorProps {
   readonly files: ReadonlyArray<ReviewNavigatorFile>;
   readonly sectionId: string | null;
+  readonly viewedFileIds: ReadonlyArray<string>;
+  readonly viewedCount: number;
+  readonly canDiscard: boolean;
   readonly onSelectFile: (fileId: string | null) => void;
+  readonly onToggleViewed: (fileId: string) => void;
+  readonly onDiscard: (fileId: string) => void;
   readonly ref?: Ref<ReviewFileNavigatorHandle>;
 }
 
-function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFileNavigatorProps) {
+function ReviewFileNavigator({
+  files,
+  sectionId,
+  viewedFileIds,
+  viewedCount,
+  canDiscard,
+  onSelectFile,
+  onToggleViewed,
+  onDiscard,
+  ref,
+}: ReviewFileNavigatorProps) {
   const [fileSelection, setFileSelection] = useState<{
     readonly sectionId: string | null;
     readonly fileId: string | null;
@@ -436,17 +524,25 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
     [availableFileIds, sectionId],
   );
 
+  // Where the inspector is a sheet over the diff, it goes away so the chosen file shows.
+  const closeInspectorSheet = use(InspectorSheetContext);
   const handleSelectFile = (fileId: string | null) => {
     setFileSelection({ sectionId, fileId });
     onSelectFile(fileId);
+    closeInspectorSheet?.();
   };
   const gt = useGT();
+  const viewedFileIdSet = new Set(viewedFileIds);
 
   const renderFile = ({ item }: { readonly item: ReviewNavigatorFile }) => (
     <ReviewFileNavigatorRow
       file={item}
       selected={selectedFileId === item.id}
+      viewed={viewedFileIdSet.has(item.id)}
+      canDiscard={canDiscard}
       onSelectFile={handleSelectFile}
+      onToggleViewed={onToggleViewed}
+      onDiscard={onDiscard}
     />
   );
 
@@ -454,13 +550,7 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
     <SheetPane>
       <AppBar
         title={gt`Changed files`}
-        subtitle={gt`${plural(
-          { count: files.length },
-          {
-            one: gtPart`${{ count: files.length }} file`,
-            other: gtPart`${{ count: files.length }} files`,
-          },
-        )}`}
+        subtitle={gt`${{ viewed: viewedCount }} of ${{ total: files.length }} files viewed`}
         hideBottomBorder
       />
       <ScreenContent insetHorizontal>
@@ -468,7 +558,7 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
           renderScrollComponent={NativeScrollView}
           data={files}
           // Rows keep their callback until extraData changes; it reads collapsed files.
-          extraData={[selectedFileId, handleSelectFile]}
+          extraData={[selectedFileId, handleSelectFile, viewedFileIds, canDiscard]}
           keyExtractor={(file) => file.id}
           estimatedItemSize={64}
           recycleItems
@@ -493,7 +583,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
   const { nativeReviewDiffStyle } = useAppearanceCodeSurface();
-  const { panes } = useWorkspacePaneState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const insets = useSafeAreaInsets();
@@ -549,8 +638,8 @@ export function ReviewSheet(props: ReviewSheetProps) {
       : undefined;
   const {
     headerDiffSummary,
-    nativeReviewDiffData,
-    parsedDiff,
+    inlineComments,
+    parsedDiff: shownDiff,
     allFiles,
     fileFilter,
     pendingReviewCommentCount,
@@ -596,11 +685,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     if (isRefreshing) setFallbackScrollViewKey((key) => key + 1);
   }
   const reviewFileNavigatorRef = useRef<ReviewFileNavigatorHandle>(null);
-  const initialFileId =
-    initialFilePath === undefined
-      ? undefined
-      : nativeReviewDiffData.files.find((file) => file.path === initialFilePath)?.id;
-  const reviewFiles = parsedDiff.kind === "files" ? parsedDiff.files : [];
+  const { viewedFiles, updateViewedFiles } = useReviewViewedFiles();
   // Hidden files keep their viewed and expanded state for when they are shown again.
   const fileVisibility = useReviewFileVisibility({
     threadKey: reviewCache.threadKey,
@@ -610,11 +695,81 @@ export function ReviewSheet(props: ReviewSheetProps) {
     cachedExpandedFileIds: selectedSection?.id
       ? reviewCache.expandedFileIdsBySection[selectedSection.id]
       : undefined,
-    cachedViewedFileIds: selectedSection?.id
-      ? reviewCache.viewedFileIdsBySection[selectedSection.id]
-      : undefined,
+    fileStats: selectedSection?.files,
+    viewedFiles,
+    updateViewedFiles,
   });
   const { collapsedFileIds, toggleExpandedFile, toggleViewedFile, viewedFileIds } = fileVisibility;
+  // Viewed files go last in both the changed-files list and the diff, so what is left comes first.
+  const parsedDiff = useMemo<ReviewParsedDiff>(() => {
+    if (shownDiff.kind !== "files") return shownDiff;
+    const viewed = new Set(viewedFileIds);
+    const files = orderReviewFilesViewedLast(shownDiff.files, (file) => viewed.has(file.id));
+    return files === shownDiff.files ? shownDiff : { ...shownDiff, files };
+  }, [shownDiff, viewedFileIds]);
+  const locale = useLocale();
+  const m = useMessages();
+  const nativeReviewDiffData = getCachedNativeReviewDiffData({
+    parsedDiff,
+    comments: inlineComments,
+    locale,
+    resolve: m,
+  });
+  const initialFileId =
+    initialFilePath === undefined
+      ? undefined
+      : nativeReviewDiffData.files.find((file) => file.path === initialFilePath)?.id;
+  const reviewFiles = parsedDiff.kind === "files" ? parsedDiff.files : [];
+  const viewedCount = fileVisibility.countViewedFiles(reviewFiles);
+  const viewedProgress =
+    reviewFiles.length > 0 && viewedCount > 0
+      ? gt`${{ viewed: viewedCount }} of ${{ total: reviewFiles.length }} files viewed`
+      : null;
+  const canDiscardChanges = useAtomValue(
+    reviewEnvironment.discardFileChanges.permissionAtom(environmentId),
+  );
+  const discardFileChanges = useAtomCommand(reviewEnvironment.discardFileChanges, {
+    reportFailure: false,
+  });
+  const discardSource =
+    selectedSection?.kind === "working-tree"
+      ? ({ sourceKind: "working-tree" } as const)
+      : selectedSection?.kind === "branch-range" && selectedSection.source?.mergeBase
+        ? ({ sourceKind: "branch-range", mergeBase: selectedSection.source.mergeBase } as const)
+        : null;
+  const discardCwd = canDiscardChanges && discardSource !== null ? selectedThreadCwd : null;
+  const handleDiscardFile = (fileId: string) => {
+    const file = reviewFiles.find((candidate) => candidate.id === fileId);
+    if (!file || discardCwd === null || discardSource === null) return;
+    void Dialog.confirm({
+      title: gt`Discard changes to ${{ path: file.path }}?`,
+      message: gt`The file goes back to how it was before these changes. This can't be undone.`,
+      confirmText: gt`Discard`,
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          const result = await discardFileChanges({
+            environmentId,
+            input: {
+              cwd: discardCwd,
+              path: file.path,
+              previousPath: file.previousPath || null,
+              ...discardSource,
+            },
+          });
+          if (result._tag === "Success") {
+            await refreshSelectedSection();
+          } else if (!isAtomCommandInterrupted(result)) {
+            const failure = squashAtomCommandFailure(result);
+            Dialog.alert(
+              gt`Could not discard changes`,
+              errorDisplayMessage(failure, m) ?? String(failure),
+            );
+          }
+        })();
+      },
+    });
+  };
   const [quotedToastCount, setQuotedToastCount] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- auto-dismisses the quote confirmation toast after a short delay
   useEffect(() => {
@@ -700,7 +855,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
       ref={reviewFileNavigatorRef}
       files={nativeReviewDiffData.files}
       sectionId={selectedSection?.id ?? null}
+      viewedFileIds={viewedFileIds}
+      viewedCount={viewedCount}
+      canDiscard={discardCwd !== null}
       onSelectFile={(fileId) => void handleSelectFile(fileId)}
+      onToggleViewed={toggleViewedFile}
+      onDiscard={handleDiscardFile}
     />
   );
 
@@ -750,6 +910,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     selectedRepository?.name,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
+    viewedProgress,
   ]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
@@ -759,7 +920,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     selectedSection !== null &&
     parsedDiff.kind === "files" &&
     NativeReviewDiffView !== null;
-  const showChangedFilesToggle = panes.supportsAuxiliaryPane && showChangedFilesPane;
+  const showChangedFilesToggle = showChangedFilesPane;
 
   const allFilesHidden = reviewFiles.length === 0 && fileFilter.hiddenCount > 0;
   const listHeader = (() => {
@@ -817,6 +978,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     selectedRepository?.name,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
+    viewedProgress,
     pendingReviewCommentCount > 0
       ? gt`${plural(
           { count: pendingReviewCommentCount },

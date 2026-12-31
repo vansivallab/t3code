@@ -168,6 +168,8 @@ interface AnnotatableCodeViewProps {
     fileKey: string;
     fileVersion: number;
     collapsed: boolean;
+    /** Typing in the diff edits the file; the owner keeps the item steady meanwhile. */
+    edit?: boolean;
   }>;
   pendingFiles: ReadonlyArray<FileDiffMetadata>;
   sectionId: string;
@@ -179,7 +181,7 @@ interface AnnotatableCodeViewProps {
   className?: string;
   renderCodeViewFooter?: () => ReactNode;
   unsafeCSSExtra?: string;
-  renderHeaderMetadata?: (fileDiff: FileDiffMetadata) => ReactNode;
+  renderHeaderMetadata?: (fileDiff: FileDiffMetadata, fileKey: string) => ReactNode;
   renderHeaderFilenameSuffix: (fileDiff: FileDiffMetadata) => ReactNode;
   renderHeaderPrefix: (
     fileDiff: FileDiffMetadata,
@@ -187,6 +189,8 @@ interface AnnotatableCodeViewProps {
     collapsed: boolean,
   ) => ReactNode;
   onFileCollapsedChange: (fileKey: string, collapsed: boolean) => void;
+  onItemEditChange?: CodeViewProps<DiffCommentAnnotationGroup, undefined>["onItemEditChange"];
+  onItemEditComplete?: CodeViewProps<DiffCommentAnnotationGroup, undefined>["onItemEditComplete"];
   /** Git sends no patch for an image, so its row can show the file at this path instead. */
   imagePreviewPath?: (fileDiff: FileDiffMetadata) => string | null;
   renderImagePreview?: (path: string) => ReactNode;
@@ -215,6 +219,8 @@ export function AnnotatableCodeView({
   renderHeaderFilenameSuffix,
   renderHeaderPrefix,
   onFileCollapsedChange,
+  onItemEditChange,
+  onItemEditComplete,
   imagePreviewPath,
   renderImagePreview,
 }: AnnotatableCodeViewProps) {
@@ -320,7 +326,7 @@ export function AnnotatableCodeView({
     }
   }
   const items: CodeViewDiffItem<DiffCommentAnnotationGroup>[] = files.map(
-    ({ fileDiff, filePath, fileKey, fileVersion, collapsed }) => {
+    ({ fileDiff, filePath, fileKey, fileVersion, collapsed, edit }) => {
       const fileComments = commentsByFilePath?.get(filePath);
       const hasDraftForFile = draftEntry !== null && draft?.fileKey === fileKey;
       const imagePath = imagePreviewPath?.(fileDiff) ?? null;
@@ -354,6 +360,8 @@ export function AnnotatableCodeView({
         }
       }
       let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${imagePath ?? ""}:`;
+      // Pierre applies an item only when its version changes, the edit flag included.
+      if (edit) versionInput += "edit:";
       if (annotations.length > 0) {
         let firstEntry = true;
         for (const annotation of annotations) {
@@ -369,6 +377,7 @@ export function AnnotatableCodeView({
         fileDiff,
         annotations,
         collapsed,
+        ...(edit ? { edit: true } : {}),
         version: fnv1a32(versionInput),
       };
     },
@@ -431,11 +440,13 @@ export function AnnotatableCodeView({
       {...(renderHeaderMetadata
         ? {
             renderHeaderMetadata: (item: CodeViewItem<DiffCommentAnnotationGroup>) =>
-              item.type === "diff" ? renderHeaderMetadata(item.fileDiff) : null,
+              item.type === "diff" ? renderHeaderMetadata(item.fileDiff, item.id) : null,
           }
         : {})}
       {...(renderCodeViewFooter ? { renderCodeViewFooter } : {})}
       items={items}
+      {...(onItemEditChange ? { onItemEditChange } : {})}
+      {...(onItemEditComplete ? { onItemEditComplete } : {})}
       selectedLines={selectedLines}
       onSelectedLinesChange={setSelectedLines}
       options={{

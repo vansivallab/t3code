@@ -388,6 +388,37 @@ export function resolveThreadPanelPullRequestAction(
   return canPerformPullRequestAction(detail, "merge") ? "merge" : null;
 }
 
+export type ThreadPullRequestBarStatus =
+  | "merged"
+  | "closed"
+  | "conflicts"
+  | "draft"
+  | "checks-failing"
+  | "changes-requested"
+  | "checks-running"
+  | "review-required"
+  | "ready";
+
+/** What a thread's pull request waits on, most pressing first; null while it says nothing yet. */
+export function resolveThreadPullRequestBarStatus(
+  detail: Pick<
+    PullRequestDetail,
+    "state" | "isDraft" | "mergeability" | "checks" | "reviewDecision"
+  > | null,
+): ThreadPullRequestBarStatus | null {
+  if (detail === null) return null;
+  if (detail.state === "merged") return "merged";
+  if (detail.state !== "open") return "closed";
+  if (isPullRequestConflicting(detail)) return "conflicts";
+  if (detail.isDraft) return "draft";
+  const checks = classifyPullRequestChecks(detail.checks);
+  if (checks === "failing") return "checks-failing";
+  if (detail.reviewDecision === "changes-requested") return "changes-requested";
+  if (checks === "pending") return "checks-running";
+  if (detail.reviewDecision === "review-required") return "review-required";
+  return "ready";
+}
+
 // One saved order for the Summary comments and the Timeline, kept across pull requests.
 export const PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY = "t3code:pull-request-comment-order:v1";
 export const PullRequestCommentOrderSchema = Schema.Literals(["newest", "oldest"]);

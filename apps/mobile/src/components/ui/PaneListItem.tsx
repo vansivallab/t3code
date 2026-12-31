@@ -15,6 +15,9 @@ export function PaneListItem(props: PaneListItemProps) {
           : "mt-1 min-h-12 justify-center rounded-xl px-3 py-2 active:bg-subtle"
       }
       onPress={props.onPress}
+      onTouchStart={props.onTouchStart}
+      onLongPress={props.onLongPress}
+      android_disableSound={props.android_disableSound}
     >
       {props.children}
     </Pressable>

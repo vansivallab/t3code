@@ -59,6 +59,7 @@ describe("decodePreferences", () => {
       terminalFontSize: 12.5,
       followUpBehavior: "queue",
       reviewDefaultSection: "latest-turn",
+      reviewViewedFiles: { "env:thread:git:working-tree\u0000src/a.ts": "fp-1" },
       composerEnterBehavior: "newline",
       projectGroupingMode: "repository_path",
       sidebarThreadGroupTint: true,
