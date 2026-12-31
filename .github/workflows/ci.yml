@@ -928,7 +928,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       # The excluded paths hold no Swift or Kotlin that lint:mobile checks. Manifests and
@@ -973,9 +973,11 @@ jobs:
       # Runs in the background while Vite+ installs; the step before linting waits for it.
       - name: Start installing mobile native static analysis tools
         run: |
+          # GitHub's Ubuntu image has Homebrew but leaves it off PATH.
+          echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
           (
             set +e
-            brew bundle install --file apps/mobile/Brewfile
+            /home/linuxbrew/.linuxbrew/bin/brew bundle install --file apps/mobile/Brewfile
             echo "$?" > "$RUNNER_TEMP/brew-status"
           ) > "$RUNNER_TEMP/brew.log" 2>&1 < /dev/null &
 
