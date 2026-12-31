@@ -10,6 +10,8 @@ Requirements:
 
 Always pass `--json` when you need to read results, and parse them rather than eyeballing text.
 
+Write each `bd …` command out in full. Don't keep it in a shell variable (`BD="bd --actor pm-x"; $BD create …`): zsh doesn't split the variable into words, so every command fails. Check that each command succeeded before using its output: an ID from a failed `create` is empty, and that emptiness spreads into dependencies, briefs and the plan.
+
 **Act as yourself.** Beads records an actor on every change and refuses to close an item assigned to someone else (`cannot close … assignee is "fm-1", actor is "<git user>"`). So every `bd` command runs with `--actor <you>`: `--actor fm-<name>` for a feature manager, `--actor pm-<project>` for the project manager, `--actor dispatcher` for the dispatcher. The FM closes its own items. If the PM must close an FM's item (the FM was retired), add `--force` and `log-decision` why.
 
 Beads sends anonymous usage metrics (command names, version, OS) by default. `bd metrics off` turns that off; ask the user once which they want.

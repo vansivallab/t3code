@@ -75,7 +75,7 @@ scripts/fork/build-mac-app.sh --import-data # optional, once, before the first i
 scripts/fork/build-mac-app.sh --install     # build and replace /Applications/T3 Code (Vansi).app
 ```
 
-Run `--install` from Terminal, not from a thread inside T3 Code (Vansi): it quits that app. The build needs Vite+ and Rust (`rustup`, target `aarch64-apple-darwin`) and takes several minutes.
+Run `--install` from Terminal, not from a thread inside T3 Code (Vansi): it quits that app. `--install` also installs Beads (`bd`, via Homebrew) if it's missing, since the fleet skills use it. The build needs Vite+ and Rust (`rustup`, target `aarch64-apple-darwin`) and takes several minutes.
 
 What unsigned builds mean:
 
