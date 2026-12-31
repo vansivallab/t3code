@@ -5064,19 +5064,34 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   ) =>
     Effect.forEach(
       files,
+      // Status names a new folder once, as `dir/`; an edit inside it moves neither its size nor
+      // its time, so its files are listed and stat'ed instead.
       (file) =>
-        fileSystem.stat(path.join(root, file.path)).pipe(
-          Effect.map(
-            (info) =>
-              `${file.path}:${info.size}:${Option.match(info.mtime, {
-                onNone: () => "",
-                onSome: (mtime) => mtime.getTime(),
-              })}`,
-          ),
-          Effect.orElseSucceed(() => `${file.path}:-`),
-        ),
+        file.path.endsWith("/")
+          ? fileSystem.readDirectory(path.join(root, file.path), { recursive: true }).pipe(
+              Effect.map((children) => children.toSorted().map((child) => `${file.path}${child}`)),
+              Effect.orElseSucceed(() => [file.path]),
+            )
+          : Effect.succeed([file.path]),
       { concurrency: 16 },
     ).pipe(
+      Effect.flatMap((paths) =>
+        Effect.forEach(
+          paths.flat(),
+          (filePath) =>
+            fileSystem.stat(path.join(root, filePath)).pipe(
+              Effect.map(
+                (info) =>
+                  `${filePath}:${info.size}:${Option.match(info.mtime, {
+                    onNone: () => "",
+                    onSome: (mtime) => mtime.getTime(),
+                  })}`,
+              ),
+              Effect.orElseSucceed(() => `${filePath}:-`),
+            ),
+          { concurrency: 16 },
+        ),
+      ),
       Effect.flatMap((tokens) =>
         digest.digest(Digest.sha256, new TextEncoder().encode(tokens.join("\0"))),
       ),

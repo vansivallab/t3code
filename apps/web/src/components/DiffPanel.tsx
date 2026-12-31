@@ -1226,7 +1226,10 @@ export default function DiffPanel({
   const gitFileStatByPath = isGitSelection
     ? new Map(selectedGitSource?.files?.map((file) => [file.path, file]))
     : null;
-  const viewedScope = collapseScopeKey ?? reviewSectionId;
+  // A Git diff reads one checkout, and another repository of the thread can hold the same path.
+  const viewedScope = isGitSelection
+    ? `${collapseScopeKey ?? reviewSectionId}:${gitCwd ?? ""}`
+    : (collapseScopeKey ?? reviewSectionId);
   const viewedShownFileKeys = viewedDiffFileKeys(
     shownFileEntries,
     viewedFiles,
@@ -1783,10 +1786,17 @@ export default function DiffPanel({
           ? null
           : { name: read.oldPath, contents: read.oldContents, cacheKey: `${key}:old` };
       editedFileRef.current = { fileKey, filePath: read.newPath, oldFile };
-      lastEditedTextRef.current.set(fileKey, uniformLineEndings(read.newContents));
+      // A save that failed for another reason keeps its draft; the edit picks up from that text,
+      // while the disk text stays the baseline the next save may replace.
+      const draft =
+        activeThread && preview && savedPath !== null
+          ? getUnsavedProjectFile(activeThread.environmentId, preview.cwd, savedPath)
+          : null;
+      const startText = draft?.data.contents ?? read.newContents;
+      lastEditedTextRef.current.set(fileKey, uniformLineEndings(startText));
       const fileDiff = parseDiffFromFile(oldFile, {
         name: read.newPath,
-        contents: read.newContents,
+        contents: startText,
         cacheKey: `${key}:new`,
       });
       setFileEdit((current) =>
@@ -1816,8 +1826,10 @@ export default function DiffPanel({
     };
     ownerWindow.requestAnimationFrame(placeCaret);
   });
+  const editHistoryBusyRef = useRef(false);
   const moveEditStep = (direction: "undo" | "redo", step: DiffEditStep) => {
     const latest = readEditTimeline();
+    if ((direction === "undo" ? latest.undo : latest.redo).at(-1) !== step) return;
     writeEditTimeline(
       direction === "undo"
         ? { undo: latest.undo.slice(0, -1), redo: [...latest.redo, step] }
@@ -1847,14 +1859,19 @@ export default function DiffPanel({
       input: {
         cwd: preview.cwd,
         sourceKind: selectedGitSource.kind,
-        changeType: "change",
+        // Only the file as it is now matters, and "new" reads it without needing it in the base.
+        changeType: "new",
         baseRef: selectedGitSource.baseRef,
         headRef: selectedGitSource.headRef,
         oldPath: step.filePath,
         newPath: step.filePath,
       },
     });
-    if (read._tag !== "Success") return;
+    if (read._tag !== "Success") {
+      // A file that is gone cannot be stepped; its steps go so earlier history stays reachable.
+      if (!isAtomCommandInterrupted(read)) forgetChangedEditFile(step);
+      return;
+    }
     const current = read.value.newContents;
     if (uniformLineEndings(current) !== uniformLineEndings(expected)) {
       forgetChangedEditFile(step);
@@ -1878,7 +1895,12 @@ export default function DiffPanel({
     const step = (direction === "undo" ? timeline.undo : timeline.redo).at(-1);
     if (step === undefined) return false;
     if (!shownFileKeys.includes(step.fileKey)) {
-      void stepEditOnDisk(direction, step);
+      // One step at a time: a second press while this write is out would pick the same step.
+      if (editHistoryBusyRef.current) return true;
+      editHistoryBusyRef.current = true;
+      void stepEditOnDisk(direction, step).finally(() => {
+        editHistoryBusyRef.current = false;
+      });
       return true;
     }
     const expected = direction === "undo" ? step.after : step.before;
