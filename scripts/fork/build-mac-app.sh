@@ -116,6 +116,17 @@ if (( install )); then
   rm -rf "$DEST"
   ditto "$src" "$DEST"
   xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+
+  # The fleet skills (skills/fleet-*) track work with Beads; agents find `bd` on PATH.
+  if ! command -v bd >/dev/null; then
+    if command -v brew >/dev/null; then
+      echo "Installing Beads (bd) for the fleet skills…"
+      brew install beads || echo "Couldn't install Beads; fleet projects can use GitHub Issues instead." >&2
+    else
+      echo "Beads (bd) isn't installed and Homebrew isn't available: see https://github.com/gastownhall/beads." >&2
+    fi
+  fi
+
   open "$DEST"
   echo "Done."
 fi

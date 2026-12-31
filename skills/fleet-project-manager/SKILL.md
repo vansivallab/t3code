@@ -18,7 +18,7 @@ Your brief (from the dispatcher, or the user starting you directly) names the pr
 1. Label your thread: rename it to the project title (`t3_thread_update`, `action: "rename"`) and set `label: { badge: "PM", text: "<repo> · planning" }` (`action: "set_label"`).
 2. If your brief names a tracker (`beads` or `github`), use it. Otherwise ask the user: **"Task tracking: Beads (default) or GitHub Issues?"** If they don't care, use Beads.
 3. GitHub only: ask which repo holds the issues (default: the project's `origin`). Check `gh repo view <repo> --json visibility`. If public, say plainly that the roadmap, decisions and questions will be public, and suggest a private tracker repo. Proceed only with their OK.
-4. Beads only: check `bd --version`. If missing, ask the user to install it, or switch to GitHub.
+4. Beads only: check `bd --version`. If it's missing, offer to install it (`brew install beads`, or a release binary from <https://github.com/gastownhall/beads/releases>) and install it when the user agrees; if they'd rather not, switch to GitHub.
 5. Run `setup-project`. Record in the root item: tracker, repo, project, your thread id, and the plan path `.plans/<project>.md`.
 6. Ping the dispatcher (if your brief has `dispatcher-thread`): `[PM <project> → dispatcher] setup tracker=<…> root=<…> repo=<…>`.
 
@@ -86,7 +86,7 @@ If the repo's own guidance says not to commit plans, point that out to the user 
 
 Update the plan, and push it, whenever:
 
-- **an FM finishes a feature** (`done ready-for-next`): mark the feature done in the Features table with its PR, note anything that was built differently from the plan or turned up along the way (new risks, interface changes, follow-up work), and adjust the remaining features if they're affected;
+- **an FM finishes a feature** (`done ready-for-next`): mark the feature done in the Features table with its PR, note anything that was built differently from the plan or turned up along the way (new risks, interface changes, follow-up work), and adjust the remaining features if they're affected. Find those in the PR body, the item's decision log and the FM's last report: a choice the FM calls "beyond the plan" or "not in the plan" always gets a line under **Built differently / learned**;
 - **you replan**, or the user changes scope or picks a different option;
 - **an investigation** changes what we know.
 

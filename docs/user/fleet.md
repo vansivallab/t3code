@@ -21,7 +21,7 @@ for dir in skills/fleet-*; do
 done
 ```
 
-Linking (rather than copying) picks up updates whenever you pull. For Beads tracking, install `bd`.
+Linking (rather than copying) picks up updates whenever you pull. Beads tracking needs `bd`: the dispatcher offers to install it on its first run (`brew install beads`), and `scripts/fork/build-mac-app.sh --install` installs it alongside T3 Code (Vansi).
 
 ## Start
 
