@@ -540,7 +540,7 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
       // The merge publishes even when persisting it fails, so the rollback is captured either way.
       yield* storage("restore-to-draft", queuedMessage.messageId, () =>
         mergeComposerDraftContent(draftKey, {
-          text: queuedMessage.text,
+          text: queuedMessage.creation?.starter?.request ?? queuedMessage.text,
           context: queuedMessage.context,
           attachments: queuedMessage.attachments,
         }),
@@ -637,16 +637,23 @@ function recoveryDraftKey(queuedMessage: QueuedThreadMessage): string {
 }
 
 function stampRecoveryDraftProject(queuedMessage: QueuedThreadMessage, draftKey: string): void {
-  if (!queuedMessage.creation) {
+  const { creation } = queuedMessage;
+  if (!creation) {
     return;
   }
+  // A role's launch group is made fresh on each send; the restored role makes it again.
   updateComposerDraftSettings(draftKey, {
     project: {
       environmentId: queuedMessage.environmentId,
-      projectId: queuedMessage.creation.projectId,
+      projectId: creation.projectId,
       createdAt: queuedMessage.createdAt,
     },
-    ...(queuedMessage.creation.group ? { group: queuedMessage.creation.group } : {}),
+    ...(creation.group && !creation.groupLead ? { group: creation.group } : {}),
+    ...(creation.starter
+      ? {
+          starter: { skillName: creation.starter.skillName, values: creation.starter.values },
+        }
+      : {}),
   });
 }
 
@@ -1299,8 +1306,11 @@ export function createThreadOutboxDelivery(): {
                   creation.group,
                   appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
                 ),
+                ...(creation.groupLead ? { groupLead: true } : {}),
               }
             : {}),
+          ...(creation.title === undefined ? {} : { title: creation.title }),
+          ...(creation.label === undefined ? {} : { label: creation.label }),
         },
         m,
       ),

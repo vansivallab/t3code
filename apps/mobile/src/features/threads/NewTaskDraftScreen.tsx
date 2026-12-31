@@ -15,7 +15,6 @@ import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
@@ -83,7 +82,21 @@ import {
   useRemoteConnections,
   useRemoteEnvironmentRuntime,
 } from "../../state/use-remote-environment-registry";
-import { useNewTaskFlow } from "./new-task-flow-provider";
+import { useNewTaskFlow, type NewTaskStarterLaunch } from "./new-task-flow-provider";
+import {
+  NewTaskStarterBar,
+  NewTaskStarterSkillScans,
+  newTaskStarterOptions,
+  newTaskStarterThreads,
+} from "./NewTaskStarterBar";
+import {
+  missingThreadStarterFields,
+  planThreadStarter,
+  threadStarterCandidates,
+} from "@t3tools/client-runtime/thread-starters";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { environmentThreadShells } from "../../state/threads";
+import { uuidv4 } from "../../lib/uuid";
 import {
   nextEnvironmentId,
   useHardwareKeyboardCommand,
@@ -751,8 +764,118 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
+    // Scratch drafts show no role, so they send as a plain task.
+    const draftStarter = flow.isScratchDraft ? undefined : draft.starter;
+    const starterOption = draftStarter
+      ? newTaskStarterOptions(selectedEnvironmentServerConfig, selectedProject.workspaceRoot).find(
+          (option) => option.skillName === draftStarter.skillName,
+        )
+      : undefined;
+    if (draftStarter && !starterOption) {
+      Dialog.alert(
+        gt`Role not available`,
+        gt`"${{ role: draftStarter.skillName }}" is not listed for this project yet. Wait for its skills to load, or pick Thread to send a plain task.`,
+      );
+      return null;
+    }
+    let launch: NewTaskStarterLaunch | undefined;
+    if (draftStarter && starterOption) {
+      const { starter } = starterOption;
+      const values = draftStarter.values;
+      const threads = newTaskStarterThreads(
+        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+        selectedProject.environmentId,
+      );
+      const missing = missingThreadStarterFields(
+        starter,
+        values,
+        threadStarterCandidates(threads),
+        selectedProject.id,
+      );
+      if (missing.length > 0) {
+        Dialog.alert(
+          gt`Fill in the role's fields`,
+          starter.fields
+            .filter((field) => missing.includes(field.id))
+            .map((field) => field.label)
+            .join(", "),
+        );
+        return null;
+      }
+      if (initialMessageText.length === 0) {
+        Dialog.alert(gt`Fill in the role's fields`, gt`Write the request first.`);
+        return null;
+      }
+      const plan = planThreadStarter(starter, values, {
+        request: draft.text,
+        project: selectedProjectLabel ?? selectedProject.title,
+        projectPath: selectedProject.workspaceRoot,
+        baseBranch: selectedBranchName,
+        projectId: selectedProject.id,
+        candidates: threadStarterCandidates(threads),
+      });
+      if (plan.kind === "route") {
+        const target = threads.find((thread) => thread.id === plan.threadId);
+        if (!target) {
+          Dialog.alert(gt`Could not queue task`, gt`The thread to send this to is not loaded.`);
+          return null;
+        }
+        const messageId = MessageId.make(uuidv4());
+        flow.setSubmitting(true);
+        const routed = await settlePromise(() =>
+          enqueueThreadOutboxMessage({
+            environmentId: target.environmentId,
+            threadId: target.id,
+            messageId,
+            commandId: CommandId.make(uuidv4()),
+            text: plan.message,
+            attachments: draft.attachments,
+            ...(draft.context ? { context: draft.context } : {}),
+            dispatchMode: "queue",
+            createdAt: new Date().toISOString(),
+          }),
+        );
+        flow.setSubmitting(false);
+        if (AsyncResult.isFailure(routed)) {
+          Dialog.alert(
+            gt`Could not queue task`,
+            errorDisplayMessage(squashAtomCommandFailure(routed), m) ??
+              gt`The task could not be saved to the outbox.`,
+          );
+          return null;
+        }
+        promptInputRef.current?.blur();
+        navigation.dispatch(
+          CommonActions.setParams(
+            submittedThreadParams(String(target.environmentId), String(target.id)),
+          ),
+        );
+        abortComposerDraftOperations(draftKey);
+        clearComposerDraftContent(draftKey, {
+          clearModelSelection: true,
+          clearWorkspaceSelection: true,
+          deferAttachmentCleanup: true,
+        });
+        void flushComposerDrafts().catch((error) => {
+          console.warn("[composer-drafts] failed to persist a sent draft", error);
+        });
+        return messageId;
+      }
+      launch = {
+        message: plan.message,
+        title: plan.title,
+        label: plan.label,
+        group:
+          plan.leadsNewGroup &&
+          selectedEnvironmentServerConfig?.settings.threadGroupsEnabled === true
+            ? { id: uuidv4(), name: plan.title }
+            : null,
+      };
+    }
+
     const message = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
+      ...(launch ? { launch } : {}),
     });
     if (!message) {
       return null;
@@ -995,6 +1118,10 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
 
+  const starterOptions = newTaskStarterOptions(
+    selectedEnvironmentServerConfig,
+    selectedProject.workspaceRoot,
+  );
   const startsNewWorktree = flow.workspaceMode === "worktree";
   const offersRepositoryChoice =
     startsNewWorktree && (flow.worktreeRepositoryChoices?.length ?? 0) > 0;
@@ -1093,6 +1220,32 @@ export function NewTaskDraftScreen(props: {
       ) : null}
       {viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? contextControls : null}
       {flow.canChooseWorkspace ? workspaceControls : null}
+      {flow.isScratchDraft ? null : (
+        <NewTaskStarterSkillScans
+          serverConfig={selectedEnvironmentServerConfig}
+          environmentId={selectedProject.environmentId}
+          cwd={selectedProject.workspaceRoot}
+        />
+      )}
+      {flow.isScratchDraft ? null : (
+        <NewTaskStarterBar
+          draftKey={flow.draftKey}
+          options={starterOptions}
+          environmentId={selectedProject.environmentId}
+          projectId={selectedProject.id}
+          disabled={isComposerInteractionLocked}
+          onSelectWorkspace={(mode) => {
+            if (flow.canChooseWorkspace && flow.workspaceMode !== mode) flow.setWorkspaceMode(mode);
+          }}
+          onOpenThread={(thread) =>
+            navigation.dispatch(
+              CommonActions.setParams(
+                submittedThreadParams(String(thread.environmentId), String(thread.id)),
+              ),
+            )
+          }
+        />
+      )}
     </View>
   );
 

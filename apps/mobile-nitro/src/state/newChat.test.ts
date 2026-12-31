@@ -239,6 +239,34 @@ it("keeps the pull request when the draft switches back to a new worktree", asyn
   });
 });
 
+it("starts a starter's launch with its message, fixed title, label and the group it leads", async () => {
+  const draft = appAtomRegistry.get(newChatDraftAtom);
+  if (draft === null) throw new Error("no draft");
+  const group = { id: "group", name: "Billing revamp" };
+  await startNewChat({
+    draft,
+    text: "Plan the billing revamp",
+    attachments: [],
+    currentBranch: "main",
+    isGitRepo: true,
+    tracksGitRepositories: false,
+    launch: {
+      message: "You are the fleet project manager. Plan the billing revamp",
+      title: "Billing revamp",
+      label: { badge: "PM" },
+      group,
+    },
+  });
+  expect(enqueueNewChat.mock.calls[0]?.[0]).toMatchObject({
+    text: "You are the fleet project manager. Plan the billing revamp",
+    title: "Billing revamp",
+    fixedTitle: true,
+    label: { badge: "PM" },
+    group,
+    groupLead: true,
+  });
+});
+
 it("drops the pull request when the project cannot take a worktree", async () => {
   await send({ isGitRepo: false });
   expect(enqueueNewChat.mock.calls[0]?.[0]).toMatchObject({ workspaceMode: "local" });

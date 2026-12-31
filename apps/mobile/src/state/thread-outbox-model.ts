@@ -18,6 +18,7 @@ import {
   type ModelSelection as ModelSelectionType,
 } from "@t3tools/contracts/modelSelection";
 import { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { ThreadLabel, type ThreadLabel as ThreadLabelType } from "@t3tools/contracts/threadTags";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   ProviderInteractionMode,
@@ -61,6 +62,16 @@ const QueuedThreadCreationSchema = Schema.Struct({
   repositories: Schema.optional(Schema.Array(Schema.String)),
   startsFromRepositoryDefaults: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  groupLead: Schema.optional(Schema.Boolean),
+  title: Schema.optional(Schema.String),
+  label: Schema.optional(ThreadLabel),
+  starter: Schema.optional(
+    Schema.Struct({
+      skillName: Schema.String,
+      values: Schema.Record(Schema.String, Schema.String),
+      request: Schema.String,
+    }),
+  ),
 });
 
 export const QueuedThreadMessageSchema = Schema.Struct({
@@ -102,6 +113,20 @@ export interface QueuedThreadCreation {
   readonly startsFromRepositoryDefaults?: boolean;
   /** The group the new thread joins, as the draft stored it. */
   readonly group?: ThreadGroup;
+  /** The new thread heads `group`. */
+  readonly groupLead?: boolean;
+  /** A fixed title: the thread starts with it and no title is generated. */
+  readonly title?: string;
+  readonly label?: ThreadLabelType;
+  /**
+   * The role draft `text` was rendered from, with the request as typed. A failed launch restores
+   * these instead of the rendered message, so a retry renders the role's launch again.
+   */
+  readonly starter?: {
+    readonly skillName: string;
+    readonly values: Readonly<Record<string, string>>;
+    readonly request: string;
+  };
 }
 
 export interface QueuedThreadMessage {

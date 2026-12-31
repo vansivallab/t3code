@@ -136,7 +136,7 @@ export function buildPendingNewTasks(
       projectTitle: message.creation.projectTitle,
       projectCwd: message.creation.projectCwd,
       branch: message.creation.branch,
-      title: deriveUnsentThreadTitle(message, resolve),
+      title: message.creation.title ?? deriveUnsentThreadTitle(message, resolve),
       createdAt: message.createdAt,
       message,
       creation: message.creation,

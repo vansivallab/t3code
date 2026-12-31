@@ -82,6 +82,8 @@
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./terminal": "./src/terminal.ts",
     "./threadMetadataMcp": "./src/threadMetadataMcp.ts",
+    "./threadStarter": "./src/threadStarter.ts",
+    "./threadTags": "./src/threadTags.ts",
     "./threadPullRequest": "./src/threadPullRequest.ts",
     "./threadSearch": "./src/threadSearch.ts",
     "./threadTitle": "./src/threadTitle.ts",

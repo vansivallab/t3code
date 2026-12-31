@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "label": "Investigation",
+  "description": "Research or diagnose something and write a report, no PR",
+  "badge": "inv",
+  "workspace": "worktree",
+  "fields": [
+    {
+      "id": "kind",
+      "label": "Kind",
+      "type": "choice",
+      "default": "research",
+      "options": [
+        {
+          "value": "bug",
+          "label": "Bug"
+        },
+        {
+          "value": "incident",
+          "label": "Incident"
+        },
+        {
+          "value": "research",
+          "label": "Research"
+        },
+        {
+          "value": "audit",
+          "label": "Audit"
+        },
+        {
+          "value": "feasibility",
+          "label": "Feasibility"
+        }
+      ]
+    },
+    {
+      "id": "dispatcher",
+      "label": "Dispatcher",
+      "type": "thread",
+      "threadBadge": "dispatcher",
+      "hidden": true
+    }
+  ],
+  "message": "You are a fleet investigation. Load and follow Part B of the `fleet-investigate` skill before anything else.\n\nid: inv-<today>-<slug of the question>\nproject: {{project}}\ntracker: none\nitem: none\nrequester-thread: {{threadId:dispatcher}}\nkind: {{kind}}\n\n## Question\n\n{{request}}\n\n## Deliverable\n\nA standalone report at ~/.fleet/reports/{{project}}/<id>.md with a recommendation. The user started you from New thread; an empty `requester-thread` means you report to the user in this thread."
+}

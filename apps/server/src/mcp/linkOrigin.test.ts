@@ -510,6 +510,8 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       });
       const groupOf = (threadId: ThreadId) =>
         projections.getThreadShell(threadId).pipe(Effect.map((shell) => shell?.group ?? null));
+      const leads = (threadId: ThreadId) =>
+        projections.getThreadShell(threadId).pipe(Effect.map((shell) => shell?.groupLead === true));
       const listed = (scope: McpInvocationContext.McpInvocationScope) =>
         call(scope, "t3_thread_list", { allProjects: true }).pipe(
           Effect.map((result) =>
@@ -577,6 +579,9 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual(yield* groupOf(first), group);
       assert.deepEqual(yield* groupOf(yield* launch(agent(true), "Second worker")), group);
       assert.deepEqual((yield* listed(agent(true))).group, group);
+      // The parent that made the group heads it; the threads it launched are members.
+      assert.isTrue(yield* leads(parent));
+      assert.isFalse(yield* leads(first));
 
       // A retry groups nothing: not a thread launched while off, nor one the user took out.
       assert.equal(yield* launch(agent(true), "Launched while off", offRetry), ungrouped);
@@ -596,6 +601,11 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         group: { id: moved.id, name: "Shipped" },
       });
       assert.deepEqual(yield* groupOf(parent), { id: moved.id, name: "Shipped", icon });
+      // An agent makes a thread its group's heading, or a member again.
+      yield* call(agent(true), "t3_thread_group", { action: "group", group: moved, lead: true });
+      assert.isTrue(yield* leads(parent));
+      yield* call(agent(true), "t3_thread_group", { action: "group", group: moved, lead: false });
+      assert.isFalse(yield* leads(parent));
 
       // An ungrouped parent joins a new group with its next launch. Earlier ones stay put.
       yield* setGroup(parent, null);
@@ -752,6 +762,24 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         title: "Renamed from the desk",
       });
       assert.equal(renamed.isError, false, JSON.stringify(renamed.content));
+      const labelled = yield* call(trusted, "t3_thread_update", {
+        threadId: users,
+        action: "set_label",
+        label: { badge: "PM", text: "2 of 4 merged" },
+      });
+      assert.equal(labelled.isError, false, JSON.stringify(labelled.content));
+      assert.deepEqual((yield* projections.getThreadShell(users))?.label, {
+        badge: "PM",
+        text: "2 of 4 merged",
+      });
+      // Agents read the label back, so one can keep a badge it did not set.
+      const read = yield* call(trusted, "t3_thread_read", { threadId: users });
+      assert.deepEqual((read.structuredContent as { thread: { label?: unknown } }).thread.label, {
+        badge: "PM",
+        text: "2 of 4 merged",
+      });
+      yield* call(trusted, "t3_thread_update", { threadId: users, action: "set_label", label: {} });
+      assert.isUndefined((yield* projections.getThreadShell(users))?.label);
       for (const [name, args] of [
         ["t3_project_update", { projectId, title: "The desk's now" }],
         ["t3_project_create", { title: "t3code-desk", workspaceRoot: newProjectRoot }],

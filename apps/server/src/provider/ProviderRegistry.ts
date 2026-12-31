@@ -11,6 +11,7 @@ import {
   type ServerProvider,
   type ServerProviderUpdateState,
 } from "@t3tools/contracts/server";
+import { attachSkillStarters } from "./skillStarters.ts";
 import type { ProviderDriverError } from "./Errors.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -1489,10 +1490,17 @@ export const layer = Layer.effect(
           )
         : Effect.succeed(scannedFrom);
       const runScan = refreshMachineSnapshot.pipe(
-        Effect.zipWith(snapshotForCwd(scanCwd), (scanBase, scopedSnapshot) => ({
-          scanBase,
-          scopedSnapshot,
-        })),
+        Effect.zipWith(
+          snapshotForCwd(scanCwd).pipe(
+            Effect.flatMap(attachSkillStarters),
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+          ),
+          (scanBase, scopedSnapshot) => ({
+            scanBase,
+            scopedSnapshot,
+          }),
+        ),
         // Scans fail on error; returned inventory remains valid even when provider health reports an error.
         Effect.flatMap(({ scanBase, scopedSnapshot }) =>
           instanceRegistry.getInstance(input.instanceId).pipe(

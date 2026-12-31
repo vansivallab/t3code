@@ -1131,26 +1131,40 @@ describe("composerDraftStore project draft thread mapping", () => {
     upload.resolve();
   });
 
-  it("keeps a group draft apart from the project's ordinary draft, through a reload", () => {
+  const group = { id: "group-1", name: "Launch" };
+  const starter = {
+    skillName: "fleet-investigate",
+    values: { question: "Why?" },
+    starter: {
+      version: 1 as const,
+      label: "Investigation",
+      workspace: "project" as const,
+      fields: [{ id: "question", label: "Question", type: "text" as const }],
+      message: "{{question}} {{request}}",
+    },
+  };
+  it.each([
+    { kind: "group", options: { group }, key: [group.id, undefined] as const },
+    { kind: "starter", options: { starter }, key: [undefined, starter.skillName] as const },
+  ])("keeps a $kind draft apart from the project's ordinary draft, through a reload", (row) => {
     const store = useComposerDraftStore.getState();
-    const group = { id: "group-1", name: "Launch" };
     const logicalKey = scopedProjectKey(projectRef);
     store.setProjectDraftThreadId(projectRef, draftId, { threadId });
     store.setPrompt(draftId, "ordinary draft");
     store.setLogicalProjectDraftThreadId(logicalKey, projectRef, otherDraftId, {
       threadId: otherThreadId,
-      group,
+      ...row.options,
     });
 
-    // An ordinary New thread still opens its own draft, and never the group's.
+    // An ordinary New thread still opens its own draft, and never the group's or starter's.
     const next = useComposerDraftStore.getState();
     expect(next.getDraftSessionByLogicalProjectKey(logicalKey)?.draftId).toBe(draftId);
     expect(next.getComposerDraft(draftId)?.prompt).toBe("ordinary draft");
-    expect(next.getDraftSessionByLogicalProjectKey(logicalKey, group.id)?.draftId).toBe(
+    expect(next.getDraftSessionByLogicalProjectKey(logicalKey, ...row.key)?.draftId).toBe(
       otherDraftId,
     );
 
-    // The empty group draft keeps its group when it moves machine and when the app reloads.
+    // The empty draft keeps its group or starter when it moves machine and when the app reloads.
     next.setDraftThreadContext(otherDraftId, { projectRef: remoteProjectRef });
     const state = useComposerDraftStore.getState();
     const hydrated = useComposerDraftStore.persist.getOptions().merge!(
@@ -1160,9 +1174,10 @@ describe("composerDraftStore project draft thread mapping", () => {
     expect(hydrated.draftThreadsByThreadKey[otherDraftId]).toMatchObject({
       environmentId: OTHER_TEST_ENVIRONMENT_ID,
       logicalProjectKey: logicalKey,
-      group,
+      ...row.options,
     });
     expect(hydrated.draftThreadsByThreadKey[draftId]?.group).toBeUndefined();
+    expect(hydrated.draftThreadsByThreadKey[draftId]?.starter).toBeUndefined();
     expect(hydrated.logicalProjectDraftThreadKeyByLogicalProjectKey[logicalKey]).toBe(draftId);
   });
 

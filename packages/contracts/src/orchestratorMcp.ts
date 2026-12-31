@@ -1,3 +1,4 @@
+import { ThreadLabel } from "./threadTags.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -504,6 +505,10 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  /** The thread heads `group`. Absent from linked environments that predate it. */
+  groupLead: Schema.optional(Schema.Boolean),
+  /** Role chip and status line. Absent from linked environments that predate it. */
+  label: Schema.optional(ThreadLabel),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */
@@ -617,6 +622,10 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  /** The thread heads `group`. Absent from linked environments that predate it. */
+  groupLead: Schema.optional(Schema.Boolean),
+  /** Role chip and status line. Absent from linked environments that predate it. */
+  label: Schema.optional(ThreadLabel),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */

@@ -4,6 +4,7 @@ import type {
   OrchestrationV2Command,
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ThreadLabel } from "@t3tools/contracts/threadTags";
 import type {
   ThreadMetadataMcpAction,
   ThreadMetadataMcpUpdateInput,
@@ -65,8 +66,18 @@ function metadataCommand(input: {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
   readonly update: ThreadMetadataMcpUpdateInput;
-}): Extract<OrchestrationV2Command, { readonly type: "thread.metadata.update" }> {
+}): Extract<
+  OrchestrationV2Command,
+  { readonly type: "thread.metadata.update" | "thread.label.set" }
+> {
   switch (input.update.action) {
+    case "set_label":
+      return {
+        type: "thread.label.set",
+        commandId: input.commandId,
+        threadId: input.threadId,
+        label: emptyLabelToNull(input.update.label ?? null),
+      };
     case "rename":
       return {
         type: "thread.metadata.update",
@@ -84,13 +95,18 @@ function metadataCommand(input: {
   }
 }
 
+// A label with neither a badge nor text shows nothing, so it is stored as cleared.
+function emptyLabelToNull(label: ThreadLabel | null): ThreadLabel | null {
+  return label === null || (label.badge === undefined && label.text === undefined) ? null : label;
+}
+
 function resultFromThread(input: {
   readonly action: ThreadMetadataMcpAction;
   readonly commandId: CommandId;
   readonly sequence: number;
   readonly thread: Pick<
     OrchestrationV2AppThread,
-    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "updatedAt"
+    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "label" | "updatedAt"
   >;
 }): ThreadMetadataMcpUpdateResult {
   return {
@@ -107,6 +123,7 @@ function resultFromThread(input: {
             startedAt: DateTime.formatIso(input.thread.titleRegeneration.startedAt),
           },
     linkedPullRequest: input.thread.linkedPullRequest ?? null,
+    label: input.thread.label ?? null,
     updatedAt: DateTime.formatIso(input.thread.updatedAt),
   };
 }

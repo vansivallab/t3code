@@ -16,3 +16,28 @@ export type ThreadTag = typeof ThreadTag.Type;
 export const StoredThreadTags = Schema.Array(Schema.String).pipe(
   Schema.catchDecoding(() => Effect.succeedSome([])),
 );
+
+const singleLine = (max: number) =>
+  TrimmedNonEmptyString.check(
+    Schema.isMaxLength(max),
+    Schema.makeFilter((value) =>
+      /[\p{Cc}]/u.test(value) ? "A thread label must be a single line of text." : true,
+    ),
+  );
+
+/** A short role chip and status line an agent shows on its own sidebar row, such as `PM` and `2 of 4 merged`. */
+export const ThreadLabel = Schema.Struct({
+  badge: Schema.optional(singleLine(12)),
+  text: Schema.optional(singleLine(80)),
+});
+export type ThreadLabel = typeof ThreadLabel.Type;
+
+/** A label read back from storage or a peer. Lenient so a later label rule never fails a whole thread. */
+export const StoredThreadLabel = Schema.NullOr(ThreadLabel).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(null)),
+);
+
+export const sameThreadLabel = (
+  a: ThreadLabel | null | undefined,
+  b: ThreadLabel | null | undefined,
+) => (a?.badge ?? null) === (b?.badge ?? null) && (a?.text ?? null) === (b?.text ?? null);

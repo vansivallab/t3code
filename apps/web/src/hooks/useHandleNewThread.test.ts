@@ -397,6 +397,7 @@ describe("useNewThreadHandler with a thread group", () => {
     expect(testState.draftStore.getDraftSessionByLogicalProjectKey).toHaveBeenLastCalledWith(
       "remote-project",
       ask?.id,
+      undefined,
     );
     const written = testState.draftStore.setLogicalProjectDraftThreadId.mock.lastCall?.[3];
     expect(written?.group).toEqual(reuses ? undefined : ask);

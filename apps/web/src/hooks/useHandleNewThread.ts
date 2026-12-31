@@ -14,6 +14,7 @@ import {
   markPromotedDraftThreadByRef,
   type DraftId,
   type DraftThreadEnvMode,
+  type DraftThreadStarter,
   type DraftThreadState,
   useComposerDraftStore,
 } from "../composerDraftStore";
@@ -119,6 +120,11 @@ export function createNewThreadHandler(router: AnyRouter) {
        * never the project's ordinary draft, and an ordinary call never opens or changes it.
        */
       group?: ThreadGroup;
+      /**
+       * Opens the project's draft for this starter, which shows the starter's fields. Like a group
+       * draft, it is never the project's ordinary draft. An existing one keeps its field values.
+       */
+      starter?: DraftThreadStarter;
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     const projects = readProjects();
@@ -278,7 +284,12 @@ export function createNewThreadHandler(router: AnyRouter) {
     const hasEnvModeOption = options?.envMode !== undefined;
     const hasStartFromOriginOption = options?.startFromOrigin !== undefined;
     const group = options?.group;
-    const storedDraftThread = getDraftSessionByLogicalProjectKey(logicalProjectKey, group?.id);
+    const starter = options?.starter;
+    const storedDraftThread = getDraftSessionByLogicalProjectKey(
+      logicalProjectKey,
+      group?.id,
+      starter?.skillName,
+    );
     const storedDraftThreadRef = storedDraftThread
       ? scopeThreadRef(storedDraftThread.environmentId, storedDraftThread.threadId)
       : null;
@@ -356,6 +367,15 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
             // Also takes the group's current name.
             ...(group ? { group } : {}),
+            // The starter as the skill declares it now, with the values already filled in.
+            ...(starter
+              ? {
+                  starter: {
+                    ...starter,
+                    values: { ...starter.values, ...emptyStoredDraftThread.starter?.values },
+                  },
+                }
+              : {}),
           },
         );
         const opened = {
@@ -386,6 +406,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       latestActiveDraftThread.logicalProjectKey === logicalProjectKey &&
       // An open group draft stays that group's draft; an ordinary draft does not become one.
       latestActiveDraftThread.group?.id === group?.id &&
+      latestActiveDraftThread.starter?.skillName === starter?.skillName &&
       latestActiveDraftThread.promotedTo == null &&
       !hasContent(currentRouteTarget.draftId)
     ) {
@@ -430,6 +451,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         runtimeMode: defaultRuntimeMode,
         ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
         ...(group ? { group } : {}),
+        ...(starter ? { starter } : {}),
       });
       applyStickyState(draftId);
       const modelSelectionOverride = resolveModelSelectionOverride(draftId);

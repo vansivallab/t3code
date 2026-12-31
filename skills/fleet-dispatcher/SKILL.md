@@ -22,7 +22,7 @@ All your durable state lives here, never only in your conversation:
 **First run:** if `~/.fleet/` is missing, create it from [templates/](templates/) (`guidance.md`, `registry.md`, empty `log.md`, `state.json` as `{}`), then:
 
 1. Ask the user to review `guidance.md`.
-2. Pin this thread (`t3_thread_organize`).
+2. Pin this thread (`t3_thread_organize`) and label it: `t3_thread_update` with `action: "set_label"`, `label: { badge: "dispatcher" }`. New thread uses the badge to find you.
 3. Offer to create the scheduled pass (below).
 4. Remind them of the settings this needs:
    - Settings → Labs → Thread groups on;
@@ -62,7 +62,7 @@ Find the T3 `projectId` with `t3_project_list` (match by name or path; ask if am
    - `projectId`
    - `workspaceStrategy`: `{ type: "root" }` (the PM plans; it doesn't edit code)
    - `message`: the brief
-3. **Group it on its own.** Threads you launch join your group, so move the PM into a new group named after the project. Use `t3_thread_group` with a new UUID, the project name, and a Lucide icon and color no other group uses. Its FMs then join the PM's group automatically.
+3. **Group it on its own.** Threads you launch join your group, so move the PM into a new group named after the project. Use `t3_thread_group` with a new UUID, the project name, a Lucide icon and color no other group uses, and `lead: true`, so the PM row is the group's heading. Its FMs then join the PM's group automatically.
 4. Add the project to `registry.md`, append to `log.md`, and give the user the PM's link: planning happens there, with them.
 
 ### A standalone feature manager

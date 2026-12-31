@@ -447,6 +447,36 @@ describe("thread outbox recovery rollback", () => {
     }),
   );
 
+  it.effect("restores a rejected role launch as the request and role, not the rendered brief", () =>
+    Effect.gen(function* () {
+      const starter = { skillName: "fleet-project-manager", values: { repo: "t3code" } };
+      const message: QueuedThreadMessage = {
+        ...queuedMessage({ messageId: "message-role-restore", text: "Rendered PM brief" }),
+        creation: {
+          projectId: ProjectId.make("project-1"),
+          workspaceMode: "local",
+          branch: null,
+          worktreePath: null,
+          group: { id: "launch-group", name: "Ship it" },
+          groupLead: true,
+          title: "Ship it",
+          label: { badge: "PM" },
+          starter: { ...starter, request: "Ship it" },
+        },
+      };
+      yield* Effect.promise(() => harness.manager.enqueue(message));
+
+      expect(yield* restoreRejectedQueuedMessage(message, "rejected by server")).toBe("restored");
+
+      const restored = composerDrafts.getComposerDraftSnapshot(
+        `new-task:restored-${message.messageId}`,
+      );
+      expect(restored).toMatchObject({ text: "Ship it", starter });
+      // The role makes its lead group again on the next send, not as a plain member of this one.
+      expect(restored.group).toBeUndefined();
+    }),
+  );
+
   it.effect("rolls a failed recovery merge back so the retry cannot duplicate the text", () =>
     Effect.gen(function* () {
       const message = queuedMessage({ messageId: "message-restore", text: "queued text" });

@@ -151,6 +151,9 @@ import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
+import { openThreadStarterDraft } from "../lib/threadStarterDraft";
+import { threadStarterCandidates, threadsWithBadge } from "@t3tools/client-runtime/thread-starters";
+import { SidebarNewThreadMenu } from "./sidebar/SidebarNewThreadMenu";
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -2543,8 +2546,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             key,
             section,
             group,
-            // A collapsed group keeps the open thread's row, so the user can see where they are.
-            ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
+            // A collapsed group keeps the row of a thread opened inside it, so the user can see
+            // where they are, unless the user folded the group over that thread.
+            // The lead is the heading, so it never has a row.
+            ...(outline.lead === thread ||
+            (outline.collapsed && (key !== routeRowThreadKey || outline.hidesOpenThread))
+              ? { hidden: true }
+              : {}),
           },
         ];
       });
@@ -3777,6 +3785,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openCommandPalette({ open: "new-thread-in" });
   };
 
+  // The project the menu's roles start in: the one New thread picks, else the viewed one.
+  const resolveNewThreadMenuProjectRef = () => {
+    const projectRef =
+      resolveScopedNewThreadProjectRef({
+        shiftKey: false,
+        scopedProjectGroups:
+          hasEnvironmentFilter && scopeGroups.length === 1
+            ? scopeGroups
+            : boringSidebarEnabled
+              ? []
+              : scopedProjectGroups,
+        viewed,
+      }) ??
+      resolveThreadActionProjectRef({
+        activeDraftThread: newThreadContext.activeDraftThread,
+        activeThread: newThreadContext.activeThread ?? undefined,
+        defaultProjectRef: newThreadContext.defaultProjectRef,
+        handleNewThread,
+      });
+    return projectRef ? readNewThreadProjectRef(projectRef) : null;
+  };
+  const resolveDispatcherThreadRef = () => {
+    const [match] = threadsWithBadge(threadStarterCandidates(threads), "dispatcher");
+    const shell = match ? threads.find((thread) => thread.id === match.threadId) : undefined;
+    return shell ? scopeThreadRef(shell.environmentId, shell.id) : null;
+  };
+
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
@@ -3833,6 +3868,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 />
               }
               onNewThread={handleNewThreadClick}
+              newThreadMenu={
+                <SidebarNewThreadMenu
+                  disabled={projects.length === 0}
+                  resolveProjectRef={resolveNewThreadMenuProjectRef}
+                  resolveDispatcher={resolveDispatcherThreadRef}
+                  onNewThread={() => handleNewThreadClick()}
+                  onStartStarter={(projectRef, option) => {
+                    if (isMobile) setOpenMobile(false);
+                    void openThreadStarterDraft(handleNewThread, projectRef, option);
+                  }}
+                  onOpenThread={(threadRef) => {
+                    if (isMobile) setOpenMobile(false);
+                    navigateToThread(threadRef);
+                  }}
+                />
+              }
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
               newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}
@@ -4092,7 +4143,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           lastInGroup={
-                            outline?.collapsed === true || outline?.members.at(-1) === thread
+                            outline?.collapsed === true || outline?.rows.at(-1) === thread
                           }
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
                           dragInGroup={
@@ -4238,6 +4289,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
                             }}
                             onToggle={() => toggleGroup(outline.section, outline.group.id)}
+                            leadSelected={
+                              outline.lead !== undefined &&
+                              routeRowThreadKey === threadShellKey(outline.lead)
+                            }
+                            onOpenLead={handleThreadClickStable}
+                            leadRenamingTitle={
+                              outline.lead !== undefined &&
+                              renamingThreadKey === threadShellKey(outline.lead)
+                                ? renamingTitle
+                                : null
+                            }
+                            onStartRename={startThreadRename}
+                            onRenameTitleChange={setRenamingTitle}
+                            onCommitRename={commitThreadRename}
+                            onCancelRename={cancelThreadRename}
                             onSettle={() => {
                               if (!checkThreadOperations(outline.members, true, messages)) return;
                               if (outline.section === "settled") {

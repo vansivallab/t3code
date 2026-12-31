@@ -86,6 +86,7 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  UserRoundPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -170,6 +171,9 @@ import {
   threadHasStarted,
 } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
+import { openThreadStarterDraft } from "../lib/threadStarterDraft";
+import { ThreadLabelBadge } from "./ThreadLabelBadge";
+import { ThreadStarterSkillScans, useThreadStarterOptions } from "./ThreadStarterSkills";
 import {
   appendBrowsePathSegment,
   findProjectByPath,
@@ -728,6 +732,7 @@ function OpenCommandPaletteDialog(props: {
     defaultProjectRef,
     handleNewThread,
   });
+  const threadStarters = useThreadStarterOptions(contextualProjectRef);
   const providersByEnvironment = useEnvironmentProviders();
   const connectedEnvironmentIds = new Set(
     environments.flatMap(({ connection, environmentId }) =>
@@ -1573,6 +1578,35 @@ function OpenCommandPaletteDialog(props: {
       addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
       groups: [{ value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems }],
     });
+  }
+
+  if (contextualProjectRef !== null) {
+    for (const option of threadStarters) {
+      actionItems.push({
+        kind: "action",
+        value: `action:new-starter:${option.skillName}`,
+        searchTerms: [
+          "new",
+          "role",
+          option.starter.label,
+          option.skillName,
+          ...(option.starter.badge ? [option.starter.badge] : []),
+        ],
+        title: gt`New ${{ role: option.starter.label }}…`,
+        ...(option.starter.description ? { description: option.starter.description } : {}),
+        icon: <UserRoundPlusIcon className={ITEM_ICON_CLASS} />,
+        ...(option.starter.badge
+          ? { titleTrailingContent: <ThreadLabelBadge badge={option.starter.badge} /> }
+          : {}),
+        run: async () => {
+          await openThreadStarterDraft(
+            handleNewThread,
+            readNewThreadProjectRef(contextualProjectRef),
+            option,
+          );
+        },
+      });
+    }
   }
 
   if (scratchTargetEnvironmentId !== null) {
@@ -3613,140 +3647,144 @@ function OpenCommandPaletteDialog(props: {
   ) : null;
 
   return (
-    <CommandPaletteContent
-      key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
-      aria-label={gt`Command palette`}
-      autoHighlight={autoHighlightsFirstRow ? "always" : false}
-      footerActionLabel={footerActionLabel}
-      footerTrailing={footerTrailing}
-      inputAccessory={inputAccessory}
-      inputProps={{
-        className:
-          hasHighlightedNewProjectItem || workspaceFolder !== null
-            ? "*:data-[slot=autocomplete-input]:pr-38!"
-            : addProjectCloneFlow?.step === "repository" || newProjectFlow !== null
-              ? "*:data-[slot=autocomplete-input]:pr-32!"
-              : isBrowsing
-                ? browseInputEndPaddingClass({
-                    willCreateProjectPath,
-                    hasHighlightedBrowseItem,
-                  })
-                : undefined,
-        placeholder: inputPlaceholder,
-        "aria-describedby": inputAccessory ? submitButtonId : undefined,
-        ...(isBrowsing ? { dir: "ltr" } : {}),
-        ...(isSubmenu
-          ? {
-              startAddon: (
-                <button
-                  type="button"
-                  className="flex cursor-pointer items-center"
-                  aria-label={gt`Back`}
-                  onClick={popView}
-                >
-                  <ArrowLeftIcon />
-                </button>
-              ),
-            }
-          : isBrowsing
-            ? { startAddon: workspaceFolder === null ? <FolderPlusIcon /> : <FolderIcon /> }
-            : {}),
-        onKeyDown: handleKeyDown,
-      }}
-      mode="none"
-      items={resultRows.itemValues}
-      virtualized
-      onItemHighlighted={(value, eventDetails) => {
-        if (eventDetails.reason === "none" && highlightClearedRef.current) return;
-        highlightClearedRef.current = false;
-        highlightItem(typeof value === "string" ? value : null);
-        if (eventDetails.reason === "keyboard" || eventDetails.reason === "pointer") {
-          markSearchInteracted();
-        }
-        const rowIndex = resultRows.rowIndexByItemIndex[eventDetails.index];
-        if (eventDetails.reason === "keyboard" && rowIndex !== undefined) {
-          scrollCommandPaletteRowIntoView(
-            resultListRef.current,
-            rowIndex,
-            eventDetails.index === 0,
-          );
-        }
-      }}
-      onValueChange={(nextQuery, { event }) => handleQueryChange(nextQuery, event.target)}
-      pendingSelectionRef={remountSelectionRef}
-      escapeLabel={isSubmenu ? gt`Back` : undefined}
-      showBackHint={isSubmenu}
-      value={query}
-    >
-      {newProjectPathPreview !== null ? (
-        <NewProjectSummary
-          name={newProjectName}
-          pathPreview={newProjectPathPreview}
-          projectsRoot={newProjectsRoot}
-          environmentLabel={newProjectEnvironmentLabel}
-        />
-      ) : null}
-      {addProjectCloneFlow?.step === "confirm" ? (
-        <RemoteRepositorySummary
-          source={addProjectCloneFlow.source}
-          title={
-            addProjectCloneFlow.repository?.nameWithOwner ?? addProjectCloneFlow.repositoryInput
-          }
-          description={addProjectCloneFlow.repository?.url ?? addProjectCloneFlow.remoteUrl}
-        />
-      ) : null}
-      {workspaceFolderError ? (
-        <div role="alert" className="px-4 py-3 text-sm text-destructive">
-          {workspaceFolderError}
-        </div>
-      ) : null}
-      {browseAccessError ? (
-        <div role="alert" className="px-4 py-3 text-sm text-muted-foreground">
-          {browseAccessError}
-        </div>
-      ) : isBrowsePending && browseResult === null ? (
-        <div role="status" className="px-4 py-3 text-sm text-muted-foreground">
-          <T>Loading folders...</T>
-        </div>
-      ) : null}
-      <CommandPaletteThreadQueryContext value={threadSearchQuery}>
-        <CommandPaletteVirtualizedResults
-          rows={resultRows.rows}
-          listRef={resultListRef}
-          highlight={highlight}
-          highlightsFirstRow={autoHighlightsFirstRow}
-          pendingItemValue={pendingBrowseItemValue}
-          isActionsOnly={isActionsOnly}
-          keybindings={keybindings}
-          onExecuteItem={executeItem}
-          onHoverItem={(value) => {
-            if (!highlightClearedRef.current) return;
-            highlightClearedRef.current = false;
-            highlightItem(value);
-            markSearchInteracted();
-          }}
-          {...(addProjectCloneFlow?.step === "repository"
+    <>
+      {/* Lists the project's roles even when nothing else has scanned its folder yet. */}
+      <ThreadStarterSkillScans projectRef={contextualProjectRef} />
+      <CommandPaletteContent
+        key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
+        aria-label={gt`Command palette`}
+        autoHighlight={autoHighlightsFirstRow ? "always" : false}
+        footerActionLabel={footerActionLabel}
+        footerTrailing={footerTrailing}
+        inputAccessory={inputAccessory}
+        inputProps={{
+          className:
+            hasHighlightedNewProjectItem || workspaceFolder !== null
+              ? "*:data-[slot=autocomplete-input]:pr-38!"
+              : addProjectCloneFlow?.step === "repository" || newProjectFlow !== null
+                ? "*:data-[slot=autocomplete-input]:pr-32!"
+                : isBrowsing
+                  ? browseInputEndPaddingClass({
+                      willCreateProjectPath,
+                      hasHighlightedBrowseItem,
+                    })
+                  : undefined,
+          placeholder: inputPlaceholder,
+          "aria-describedby": inputAccessory ? submitButtonId : undefined,
+          ...(isBrowsing ? { dir: "ltr" } : {}),
+          ...(isSubmenu
             ? {
-                emptyStateMessage:
-                  addProjectCloneFlow.source === "url"
-                    ? gt`Enter a Git clone URL and press Enter to continue.`
-                    : gt`Enter a repository path and press Enter to look it up.`,
+                startAddon: (
+                  <button
+                    type="button"
+                    className="flex cursor-pointer items-center"
+                    aria-label={gt`Back`}
+                    onClick={popView}
+                  >
+                    <ArrowLeftIcon />
+                  </button>
+                ),
               }
-            : addProjectCloneFlow?.step === "confirm"
-              ? { emptyStateMessage: gt`Choose a destination path and press Enter to clone.` }
-              : relativePathNeedsActiveProject
-                ? { emptyStateMessage: gt`Relative paths require an active project.` }
-                : willCreateProjectPath
-                  ? {
-                      emptyStateMessage: gt`Press Enter to create this folder and add it as a project.`,
-                    }
-                  : isThreadSearchPending
-                    ? { emptyStateMessage: gt`Searching thread messages…` }
-                    : isThreadSearchFailed
-                      ? { emptyStateMessage: gt`Couldn't search thread messages.` }
-                      : {})}
-        />
-      </CommandPaletteThreadQueryContext>
-    </CommandPaletteContent>
+            : isBrowsing
+              ? { startAddon: workspaceFolder === null ? <FolderPlusIcon /> : <FolderIcon /> }
+              : {}),
+          onKeyDown: handleKeyDown,
+        }}
+        mode="none"
+        items={resultRows.itemValues}
+        virtualized
+        onItemHighlighted={(value, eventDetails) => {
+          if (eventDetails.reason === "none" && highlightClearedRef.current) return;
+          highlightClearedRef.current = false;
+          highlightItem(typeof value === "string" ? value : null);
+          if (eventDetails.reason === "keyboard" || eventDetails.reason === "pointer") {
+            markSearchInteracted();
+          }
+          const rowIndex = resultRows.rowIndexByItemIndex[eventDetails.index];
+          if (eventDetails.reason === "keyboard" && rowIndex !== undefined) {
+            scrollCommandPaletteRowIntoView(
+              resultListRef.current,
+              rowIndex,
+              eventDetails.index === 0,
+            );
+          }
+        }}
+        onValueChange={(nextQuery, { event }) => handleQueryChange(nextQuery, event.target)}
+        pendingSelectionRef={remountSelectionRef}
+        escapeLabel={isSubmenu ? gt`Back` : undefined}
+        showBackHint={isSubmenu}
+        value={query}
+      >
+        {newProjectPathPreview !== null ? (
+          <NewProjectSummary
+            name={newProjectName}
+            pathPreview={newProjectPathPreview}
+            projectsRoot={newProjectsRoot}
+            environmentLabel={newProjectEnvironmentLabel}
+          />
+        ) : null}
+        {addProjectCloneFlow?.step === "confirm" ? (
+          <RemoteRepositorySummary
+            source={addProjectCloneFlow.source}
+            title={
+              addProjectCloneFlow.repository?.nameWithOwner ?? addProjectCloneFlow.repositoryInput
+            }
+            description={addProjectCloneFlow.repository?.url ?? addProjectCloneFlow.remoteUrl}
+          />
+        ) : null}
+        {workspaceFolderError ? (
+          <div role="alert" className="px-4 py-3 text-sm text-destructive">
+            {workspaceFolderError}
+          </div>
+        ) : null}
+        {browseAccessError ? (
+          <div role="alert" className="px-4 py-3 text-sm text-muted-foreground">
+            {browseAccessError}
+          </div>
+        ) : isBrowsePending && browseResult === null ? (
+          <div role="status" className="px-4 py-3 text-sm text-muted-foreground">
+            <T>Loading folders...</T>
+          </div>
+        ) : null}
+        <CommandPaletteThreadQueryContext value={threadSearchQuery}>
+          <CommandPaletteVirtualizedResults
+            rows={resultRows.rows}
+            listRef={resultListRef}
+            highlight={highlight}
+            highlightsFirstRow={autoHighlightsFirstRow}
+            pendingItemValue={pendingBrowseItemValue}
+            isActionsOnly={isActionsOnly}
+            keybindings={keybindings}
+            onExecuteItem={executeItem}
+            onHoverItem={(value) => {
+              if (!highlightClearedRef.current) return;
+              highlightClearedRef.current = false;
+              highlightItem(value);
+              markSearchInteracted();
+            }}
+            {...(addProjectCloneFlow?.step === "repository"
+              ? {
+                  emptyStateMessage:
+                    addProjectCloneFlow.source === "url"
+                      ? gt`Enter a Git clone URL and press Enter to continue.`
+                      : gt`Enter a repository path and press Enter to look it up.`,
+                }
+              : addProjectCloneFlow?.step === "confirm"
+                ? { emptyStateMessage: gt`Choose a destination path and press Enter to clone.` }
+                : relativePathNeedsActiveProject
+                  ? { emptyStateMessage: gt`Relative paths require an active project.` }
+                  : willCreateProjectPath
+                    ? {
+                        emptyStateMessage: gt`Press Enter to create this folder and add it as a project.`,
+                      }
+                    : isThreadSearchPending
+                      ? { emptyStateMessage: gt`Searching thread messages…` }
+                      : isThreadSearchFailed
+                        ? { emptyStateMessage: gt`Couldn't search thread messages.` }
+                        : {})}
+          />
+        </CommandPaletteThreadQueryContext>
+      </CommandPaletteContent>
+    </>
   );
 }

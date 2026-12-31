@@ -24,6 +24,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ProjectFavicon, type ProjectFaviconSource } from "../../ui/ProjectFavicon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
+import { ThreadLabelBadge } from "./ThreadLabelBadge.tsx";
 
 const TITLE_LINE_HEIGHT = 23;
 const METADATA_LINE_HEIGHT = 17;
@@ -118,6 +119,12 @@ const HIGHLIGHTED_TITLE_LAYOUT = {
   flexShrink: 1,
   ...TITLE_TEXT_LAYOUT,
 };
+const BADGED_TITLE_LAYOUT = {
+  flexDirection: "row" as const,
+  alignItems: "center" as const,
+  gap: 6,
+};
+const BADGED_TITLE_TEXT_LAYOUT = { flexShrink: 1, ...TITLE_TEXT_LAYOUT };
 const TITLE_PART_SHRINK_LAYOUT = { flexShrink: 1 } as const;
 const TITLE_PART_KEEP_LAYOUT = { flexShrink: 0 } as const;
 
@@ -169,6 +176,8 @@ export interface ThreadRowItemContent {
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
   readonly title: string;
+  /** The thread label's role chip, before the title. */
+  readonly badge?: string | null;
   readonly titleColor?: string;
   readonly titleDimmed?: boolean;
   /** The list's search; the title shows its matches bold. */
@@ -252,28 +261,39 @@ export function renderThreadRowToken(
   switch (token.id) {
     case "title": {
       const parts = searchTitleParts(content.title, content.searchQuery);
-      if (parts !== null) {
-        return (
+      const badge = content.badge ?? null;
+      const title =
+        parts !== null ? (
           <HighlightedTitle
             parts={parts}
             color={foreground}
             style={content.titleDimmed || fade ? FADE_STYLE : undefined}
           />
+        ) : (
+          <Text
+            fontSize={16}
+            lineHeight={TITLE_LINE_HEIGHT}
+            fontWeight={content.recede === true ? "regular" : "medium"}
+            color={content.titleColor ?? foreground}
+            numberOfLines={token.form === "truncate" ? 1 : 2}
+            ellipsizeMode="tail"
+            {...(badge === null
+              ? TITLE_TEXT_LAYOUT === undefined
+                ? {}
+                : { layout: TITLE_TEXT_LAYOUT }
+              : { layout: BADGED_TITLE_TEXT_LAYOUT })}
+            style={content.titleDimmed || fade ? FADE_STYLE : undefined}
+          >
+            {content.title}
+          </Text>
         );
-      }
-      return (
-        <Text
-          fontSize={16}
-          lineHeight={TITLE_LINE_HEIGHT}
-          fontWeight={content.recede === true ? "regular" : "medium"}
-          color={content.titleColor ?? foreground}
-          numberOfLines={token.form === "truncate" ? 1 : 2}
-          ellipsizeMode="tail"
-          {...(TITLE_TEXT_LAYOUT === undefined ? {} : { layout: TITLE_TEXT_LAYOUT })}
-          style={content.titleDimmed || fade ? FADE_STYLE : undefined}
-        >
-          {content.title}
-        </Text>
+      return badge === null ? (
+        title
+      ) : (
+        <View layout={BADGED_TITLE_LAYOUT}>
+          <ThreadLabelBadge badge={badge} color={tertiary} />
+          {title}
+        </View>
       );
     }
     case "projectIcon":

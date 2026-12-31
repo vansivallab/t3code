@@ -140,6 +140,8 @@ const groupInBatch = Effect.fnUntraced(function* <E, R>(
         threadId: parentId,
         group,
         expectedGroup: parent.group ?? null,
+        // A thread that starts a group by launching others heads it.
+        ...(made !== undefined ? { lead: true } : {}),
       })
       .pipe(
         Effect.match({

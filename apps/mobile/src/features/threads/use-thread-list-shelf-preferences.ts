@@ -2,12 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { toggleThreadGroupCollapse } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListGroupHeading } from "@t3tools/client-runtime/state/thread-list";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 
-export function useThreadListShelfPreferences() {
+const NO_FOLDS: ReadonlyMap<string, string> = new Map();
+
+/** `selectedThreadKey`: the open thread, so folding its group over it hides its row too. */
+export function useThreadListShelfPreferences(selectedThreadKey: string | null = null) {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const loaded = AsyncResult.isSuccess(preferencesResult);
@@ -65,8 +68,24 @@ export function useThreadListShelfPreferences() {
     });
   };
 
-  const toggleThreadGroup = ({ section, group }: ThreadListGroupHeading) => {
+  const [folds, setFolds] = useState({ over: selectedThreadKey, groups: NO_FOLDS });
+  // Opening another thread expires folds made over the previous one; the groups stay collapsed.
+  if (folds.over !== selectedThreadKey) {
+    setFolds({
+      over: selectedThreadKey,
+      groups: new Map([...folds.groups].filter(([, key]) => key === selectedThreadKey)),
+    });
+  }
+  const foldedGroupsOver = folds.groups;
+  const toggleThreadGroup = ({ section, group, collapsed, active }: ThreadListGroupHeading) => {
     if (!loaded) return;
+    // Folding over the open thread hides it too; unfolding forgets that.
+    setFolds((current) => {
+      const next = new Map(current.groups);
+      if (!collapsed && active && selectedThreadKey !== null) next.set(group.id, selectedThreadKey);
+      else next.delete(group.id);
+      return { over: current.over, groups: next };
+    });
     void savePreferences({
       transform: (current) => ({
         threadListToggledGroups: toggleThreadGroupCollapse(
@@ -87,6 +106,7 @@ export function useThreadListShelfPreferences() {
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
+    foldedGroupsOver,
     toggleThreadGroup,
     toggleSettledShelf,
     toggleSnoozedShelf,

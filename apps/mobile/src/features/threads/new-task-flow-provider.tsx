@@ -15,6 +15,7 @@ import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import type { ProviderOptionSelection } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadLabel } from "@t3tools/contracts/threadTags";
 import {
   type RuntimeMode,
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -120,6 +121,15 @@ import {
 
 type WorkspaceMode = "local" | "worktree";
 
+/** What a starter launch changes about the thread a new task creates. */
+export interface NewTaskStarterLaunch {
+  readonly message: string;
+  readonly title: string;
+  readonly label: ThreadLabel | null;
+  /** A new group the thread heads. */
+  readonly group: ThreadGroup | null;
+}
+
 export function branchBadgeLabel(
   input: {
     readonly branch: VcsRef;
@@ -219,6 +229,8 @@ type NewTaskFlowContextValue = {
     metadata: TurnCommandMetadata,
     options?: {
       readonly currentCheckoutBranch?: string | null;
+      /** A starter's launch: its message replaces the draft text, with a fixed title. */
+      readonly launch?: NewTaskStarterLaunch;
     },
   ) => QueuedThreadMessage | null;
   readonly setPrompt: (value: string) => void;
@@ -825,13 +837,17 @@ export function NewTaskFlowProvider(
 
   const buildPendingTaskMessage = (
     metadata: TurnCommandMetadata,
-    options?: { readonly currentCheckoutBranch?: string | null },
+    options?: {
+      readonly currentCheckoutBranch?: string | null;
+      readonly launch?: NewTaskStarterLaunch;
+    },
   ): QueuedThreadMessage | null => {
     if (!selectedProject || !selectedProjectDraftKey) {
       return null;
     }
     const draft = getComposerDraftSnapshot(selectedProjectDraftKey);
-    const text = trimMessageText(draft.text);
+    const launch = options?.launch;
+    const text = trimMessageText(launch?.message ?? draft.text);
     const draftModelSelection =
       resolveSelectableModelSelection(
         selectedEnvironmentServerConfig,
@@ -887,7 +903,14 @@ export function NewTaskFlowProvider(
           ? { startFromOrigin: true }
           : {}),
         ...(mode === "worktree" ? worktreeCreation(workspaceSelection.repositories) : {}),
-        ...(draft.group ? { group: draft.group } : {}),
+        ...(launch?.group
+          ? { group: launch.group, groupLead: true }
+          : draft.group
+            ? { group: draft.group }
+            : {}),
+        ...(launch ? { title: launch.title } : {}),
+        ...(launch?.label ? { label: launch.label } : {}),
+        ...(launch && draft.starter ? { starter: { ...draft.starter, request: draft.text } } : {}),
       },
       sourceDraftKey: selectedProjectDraftKey,
       createdAt: metadata.createdAt,

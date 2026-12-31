@@ -3,7 +3,15 @@ import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
-import type { ComposerThreadDraftState } from "../../composerDraftStore";
+import type { ComposerThreadDraftState, DraftThreadStarter } from "../../composerDraftStore";
+import {
+  missingThreadStarterFields,
+  planThreadStarter,
+  type ThreadStarterPlan,
+  type ThreadStarterCandidate,
+} from "@t3tools/client-runtime/thread-starters";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadLabel } from "@t3tools/contracts/threadTags";
 
 /** Compare user content, including edited image bytes, without treating upload metadata as an edit. */
 export function composerDraftContentChanged(
@@ -142,4 +150,63 @@ export function approvalRedirectNotice(
     return resolve(msg("Another approval arrived, so your message wasn't sent."));
   }
   return null;
+}
+
+/** What sending a starter draft does, or why it cannot send yet. */
+export type StarterDraftSendPlan =
+  | { readonly kind: "missing-fields"; readonly fields: ReadonlyArray<string> }
+  | { readonly kind: "missing-request" }
+  | ThreadStarterPlan;
+
+/** Plans a starter draft's send from its fields and the composer text, the request. */
+export function planStarterDraftSend(input: {
+  readonly starter: DraftThreadStarter;
+  readonly request: string;
+  readonly project: string;
+  readonly projectPath: string;
+  readonly baseBranch: string | null;
+  readonly projectId: string;
+  /** The threads `thread` fields pick from. */
+  readonly candidates: ReadonlyArray<ThreadStarterCandidate>;
+}): StarterDraftSendPlan {
+  const { starter, values } = input.starter;
+  const missing = missingThreadStarterFields(starter, values, input.candidates, input.projectId);
+  if (missing.length > 0) {
+    return {
+      kind: "missing-fields",
+      fields: missing.map((id) => starter.fields.find((field) => field.id === id)?.label ?? id),
+    };
+  }
+  if (input.request.trim() === "") return { kind: "missing-request" };
+  return planThreadStarter(starter, values, {
+    request: input.request,
+    project: input.project,
+    projectPath: input.projectPath,
+    baseBranch: input.baseBranch,
+    projectId: input.projectId,
+    candidates: input.candidates,
+  });
+}
+
+/**
+ * The new thread a starter launches: a fixed title, its role label, and, when the starter leads
+ * and the machine has Thread groups on, a new group it heads.
+ */
+export function starterLaunchThread(
+  plan: Extract<ThreadStarterPlan, { kind: "launch" }>,
+  threadGroupsEnabled: boolean,
+  newGroupId: () => string,
+): {
+  readonly title: string;
+  readonly label?: ThreadLabel;
+  readonly group?: ThreadGroup;
+  readonly groupLead?: true;
+} {
+  return {
+    title: plan.title,
+    ...(plan.label ? { label: plan.label } : {}),
+    ...(plan.leadsNewGroup && threadGroupsEnabled
+      ? { group: { id: newGroupId(), name: plan.title }, groupLead: true as const }
+      : {}),
+  };
 }

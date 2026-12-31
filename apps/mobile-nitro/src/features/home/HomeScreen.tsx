@@ -321,6 +321,8 @@ const ANDROID_TOP_ROW_HEIGHT = 1;
 
 // Keep every thread in its own native cell so inserts above the viewport preserve the
 // visible thread. Only lists that could fit need to measure their remaining space.
+const NO_FOLDS: ReadonlyMap<string, string> = new Map();
+
 function measureChatRows(
   rows: ListDataSource<Rows>,
   viewport: number,
@@ -409,7 +411,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.canSnooze === right.data.canSnooze &&
     left.data.snoozePresetSettings === right.data.snoozePresetSettings &&
     left.data.newThreadDestinations === right.data.newThreadDestinations &&
-    left.data.sidebarPane === right.data.sidebarPane,
+    left.data.sidebarPane === right.data.sidebarPane &&
+    left.data.jumpHint === right.data.jumpHint,
   thread: sameThreadRow,
   threadGroup: sameThreadRow,
   threadSlim: sameThreadRow,
@@ -660,6 +663,16 @@ function ChatsContent() {
       ? `${selectedSplitDetail.params.environmentId}:${selectedSplitDetail.params.threadId}`
       : null;
   const selectedThreadKey = useSidebarRowThreadKey(openSplitThreadKey);
+  // Group id to the open thread the user folded it over; that row then hides too.
+  const [folds, setFolds] = useState({ over: selectedThreadKey, groups: NO_FOLDS });
+  // Opening another thread expires folds made over the previous one; the groups stay collapsed.
+  if (folds.over !== selectedThreadKey) {
+    setFolds({
+      over: selectedThreadKey,
+      groups: new Map([...folds.groups].filter(([, key]) => key === selectedThreadKey)),
+    });
+  }
+  const foldedGroupsOver = folds.groups;
   const [query, setQuery] = useState("");
   const searchQuery = query.trim();
   const searching = searchQuery !== "";
@@ -1026,6 +1039,7 @@ function ChatsContent() {
         settledShelfExpanded,
         selectedThreadKey,
         toggledGroupKeys,
+        foldedGroupsOver,
         isListedSettled,
         unloadedSettledCount,
       }),
@@ -1048,6 +1062,7 @@ function ChatsContent() {
       snoozedShelfExpanded,
       settledShelfExpanded,
       toggledGroupKeys,
+      foldedGroupsOver,
       isListedSettled,
       unloadedSettledCount,
     ],
@@ -1102,8 +1117,15 @@ function ChatsContent() {
       m,
     ],
   );
+  // A group heading led by a thread stands in for that thread's row, which the list leaves out.
   const jumpRows = useMemo(
-    () => items.filter((entry) => entry.type === "list-thread" || entry.type === "list-pending"),
+    () =>
+      items.filter(
+        (entry) =>
+          entry.type === "list-thread" ||
+          entry.type === "list-pending" ||
+          (entry.type === "list-group" && entry.heading.lead !== null),
+      ),
     [items],
   );
   // A new hold can freeze a different order while scrolling delays the native row update.
@@ -1359,15 +1381,27 @@ function ChatsContent() {
     if (!next.delete(folderKey)) next.add(folderKey);
     void savePreferences({ threadListCollapsedProjectFolders: [...next] });
   }, []);
-  const toggleThreadGroup = useCallback((heading: ThreadListGroupHeading) => {
-    void savePreferences({
-      threadListToggledGroups: toggleThreadGroupCollapse(
-        readPreferences().threadListToggledGroups,
-        heading.section,
-        heading.group.id,
-      ),
-    });
-  }, []);
+  const toggleThreadGroup = useCallback(
+    (heading: ThreadListGroupHeading) => {
+      setFolds((current) => {
+        const next = new Map(current.groups);
+        if (!heading.collapsed && heading.active && selectedThreadKey !== null) {
+          next.set(heading.group.id, selectedThreadKey);
+        } else {
+          next.delete(heading.group.id);
+        }
+        return { over: current.over, groups: next };
+      });
+      void savePreferences({
+        threadListToggledGroups: toggleThreadGroupCollapse(
+          readPreferences().threadListToggledGroups,
+          heading.section,
+          heading.group.id,
+        ),
+      });
+    },
+    [selectedThreadKey],
+  );
   const toggleProjectFolderShowAll = useCallback((folderKey: string) => {
     setShowAllFolderKeys((current) => {
       const next = new Set(current);
@@ -1547,6 +1581,7 @@ function ChatsContent() {
             ),
             newThreadDestinations: groupDestinationsOf(entry.heading.group.id),
             sidebarPane: inSidebar,
+            jumpHint: jumpHintByKey?.get(entry.key),
             onToggle: () => toggleThreadGroup(entry.heading),
           },
         });
@@ -1741,12 +1776,15 @@ function ChatsContent() {
       );
       return true;
     }
+    const thread =
+      entry.type === "list-thread"
+        ? entry.item.thread
+        : entry.type === "list-group"
+          ? entry.heading.lead
+          : null;
+    if (thread === null) return false;
     rememberActiveThreadSearch();
-    openAppLink({
-      kind: "thread",
-      environmentId: entry.item.thread.environmentId,
-      threadId: entry.item.thread.id,
-    });
+    openAppLink({ kind: "thread", environmentId: thread.environmentId, threadId: thread.id });
     return true;
   });
 

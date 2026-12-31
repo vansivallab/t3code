@@ -15,11 +15,12 @@ Also load `fleet-trackers`. After the tracker is chosen, read only its file.
 
 Your brief (from the dispatcher, or the user starting you directly) names the project and the T3 `projectId`. Before planning:
 
-1. Ask the user: **"Task tracking: Beads (default) or GitHub Issues?"** If they don't care, use Beads.
-2. GitHub only: ask which repo holds the issues (default: the project's `origin`). Check `gh repo view <repo> --json visibility`. If public, say plainly that the roadmap, decisions and questions will be public, and suggest a private tracker repo. Proceed only with their OK.
-3. Beads only: check `bd --version`. If missing, ask the user to install it, or switch to GitHub.
-4. Run `setup-project`. Record in the root item: tracker, repo, project, your thread id, and the plan path `.plans/<project>.md`.
-5. Ping the dispatcher (if your brief has `dispatcher-thread`): `[PM <project> → dispatcher] setup tracker=<…> root=<…> repo=<…>`.
+1. Label your thread: rename it to the project title (`t3_thread_update`, `action: "rename"`) and set `label: { badge: "PM", text: "<repo> · planning" }` (`action: "set_label"`).
+2. If your brief names a tracker (`beads` or `github`), use it. Otherwise ask the user: **"Task tracking: Beads (default) or GitHub Issues?"** If they don't care, use Beads.
+3. GitHub only: ask which repo holds the issues (default: the project's `origin`). Check `gh repo view <repo> --json visibility`. If public, say plainly that the roadmap, decisions and questions will be public, and suggest a private tracker repo. Proceed only with their OK.
+4. Beads only: check `bd --version`. If missing, ask the user to install it, or switch to GitHub.
+5. Run `setup-project`. Record in the root item: tracker, repo, project, your thread id, and the plan path `.plans/<project>.md`.
+6. Ping the dispatcher (if your brief has `dispatcher-thread`): `[PM <project> → dispatcher] setup tracker=<…> root=<…> repo=<…>`.
 
 The tracker never changes mid-project. If it must, migrate open items and `log-decision` on the root.
 
@@ -89,7 +90,7 @@ Update the plan, and push it, whenever:
 - **you replan**, or the user changes scope or picks a different option;
 - **an investigation** changes what we know.
 
-Each update gets a dated line in the plan's change log. After pushing, tell any FM the change affects to refresh the plan (`t3_thread_send`, "plan updated: <one line>; re-read .plans/<project>.md from origin/<default>").
+Each update gets a dated line in the plan's change log, and your label's `text` becomes `<repo> · <merged> of <total> merged`. After pushing, tell any FM the change affects to refresh the plan (`t3_thread_send`, "plan updated: <one line>; re-read .plans/<project>.md from origin/<default>").
 
 ## 4. Dispatch rule
 

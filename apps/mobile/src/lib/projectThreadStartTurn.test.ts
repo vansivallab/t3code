@@ -56,6 +56,39 @@ describe("project thread title", () => {
     expect(relaunched.message.attachments).toEqual(uploadedAttachments);
   });
 
+  it("keeps a starter's fixed title, so the server generates none, and leads its new group", () => {
+    const group = { id: "group", name: "Billing revamp" };
+    const input = buildProjectThreadStartTurnInput({
+      projectId: ProjectId.make("project"),
+      projectCwd: "/workspace",
+      threadId: "thread",
+      commandId: "command",
+      messageId: "message",
+      createdAt: "2026-09-04T00:00:00Z",
+      text: "You are the fleet project manager. Plan the billing revamp.",
+      uploadedAttachments: [],
+      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      workspaceMode: "local",
+      branch: null,
+      worktreePath: null,
+      startFromOrigin: false,
+      title: "Billing revamp",
+      label: { badge: "PM" },
+      group,
+      groupLead: true,
+    });
+
+    expect(input).not.toHaveProperty("titleSeed");
+    expect(input.bootstrap.createThread).toMatchObject({
+      title: "Billing revamp",
+      label: { badge: "PM" },
+      group,
+      groupLead: true,
+    });
+  });
+
   it("starts a worktree of a plain project folder from each repository's default branch", () => {
     const input = buildProjectThreadStartTurnInput({
       projectId: ProjectId.make("project"),

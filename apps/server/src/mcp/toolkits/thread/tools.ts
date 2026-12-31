@@ -100,6 +100,12 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
     threadId: Schema.optional(ThreadId),
     action: Schema.Literals(["group", "ungroup"]),
     group: Schema.optional(ThreadGroup),
+    lead: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "With `group`: true makes the thread the group's heading in the sidebar, false makes it a member. Omit to keep it.",
+      }),
+    ),
   }),
 })
   .annotate(Tool.Title, "Group a thread")

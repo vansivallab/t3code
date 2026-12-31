@@ -46,6 +46,7 @@ import {
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
+import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -1730,6 +1731,141 @@ describe("sidebar thread group rows", () => {
     await expect.poll(groupedRow).not.toBeNull();
 
     expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
+  });
+});
+
+describe("sidebar thread group lead", () => {
+  it("heads the group with its lead, opens it, and folds the members' status into it", async () => {
+    using stack = new DisposableStack();
+    const collapsedKey = "t3code:sidebar:collapsed-groups";
+    const previous = window.localStorage.getItem(collapsedKey);
+    stack.defer(() =>
+      previous === null
+        ? window.localStorage.removeItem(collapsedKey)
+        : window.localStorage.setItem(collapsedKey, previous),
+    );
+    window.localStorage.removeItem(collapsedKey);
+    const proj = project("fleet");
+    const group = { id: "lead-group", name: "Fleet" };
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make("lead-thread"),
+        title: "Sync engine",
+        group,
+        groupLead: true,
+        label: { badge: "PM", text: "1 of 3 merged" },
+      }),
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        projectId: proj.id,
+        id: ThreadId.make("member-thread"),
+        title: "Retry queue",
+        group,
+        label: { badge: "fm-1", text: "T3-12" },
+        runtime: {
+          status: "running",
+          activeRunId: null,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "Codex",
+          lastError: null,
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      }),
+    ]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+      { router: "/" },
+    );
+    const heading = () =>
+      screen.container.querySelector<HTMLButtonElement>(
+        'button[data-sidebar-row="group:active:lead-group"]',
+      )!;
+    await expect.poll(() => heading()?.textContent).toContain("Sync engine");
+    expect(heading().textContent).toContain("PM");
+    expect(heading().textContent).toContain("1 of 3 merged");
+    const rows = screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]');
+    expect([...rows].map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Retry queue"),
+    ]);
+    expect(rows[0]!.textContent).toContain("T3-12");
+    // Expanded, the heading shows the lead's own status, and the lead is idle.
+    expect(heading().textContent).not.toContain("Working");
+
+    const navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+    await userEvent.click(heading());
+    expect(navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ threadId: "lead-thread" }) }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide threads in Fleet" }));
+    await expect.poll(() => heading().textContent).toContain("Working");
+    expect(screen.container.querySelector('[data-testid="sidebar-row-outline"]')).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show threads in Fleet" }));
+
+    // The heading opens the lead, so arrow keys fold the group through its chevron.
+    heading().focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect
+      .element(screen.getByRole("button", { name: "Show threads in Fleet" }))
+      .toBeInTheDocument();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect
+      .element(screen.getByRole("button", { name: "Hide threads in Fleet" }))
+      .toBeInTheDocument();
+    // The lead has no row, so its heading renames it.
+    const session = await vi.importActual<typeof import("../state/session")>("../state/session");
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    // Still calls the real hook, so the rows' hooks keep their order.
+    vi.mocked(useEnvironmentScope).mockImplementation(
+      (...args) => session.useEnvironmentScope(...args) || true,
+    );
+    stack.defer(() => {
+      vi.mocked(readEnvironmentScope).mockRestore();
+      vi.mocked(useEnvironmentScope).mockRestore();
+    });
+    heading().focus();
+    await userEvent.keyboard("{F2}");
+    await expect
+      .element(screen.getByRole("textbox", { name: "Thread title" }))
+      .toHaveValue("Sync engine");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => heading()?.textContent).toContain("Sync engine");
+
+    const openThread = async (threadId: string) => {
+      vi.mocked(useThreadRouteTarget).mockReturnValue({
+        kind: "server",
+        threadRef: scopeThreadRef(proj.environmentId, ThreadId.make(threadId)),
+      });
+      await screen.rerender(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+    };
+    // Folding the group while a member is open hides that member too; the heading marks the spot.
+    await openThread("member-thread");
+    await expect
+      .poll(() => screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]').length)
+      .toBe(1);
+    await userEvent.click(screen.getByRole("button", { name: "Hide threads in Fleet" }));
+    await expect
+      .poll(() => screen.container.querySelector('[data-testid="sidebar-row-outline"]'))
+      .toBeNull();
+    expect(heading().className).toContain("bg-sidebar-row-active/50");
+    // Opening another thread ends that fold, so coming back reveals the member like any other.
+    await openThread("lead-thread");
+    await expect.poll(() => heading().getAttribute("aria-current")).toBe("page");
+    await openThread("member-thread");
+    await expect
+      .poll(() => screen.container.querySelectorAll('[data-testid="sidebar-row-outline"]').length)
+      .toBe(1);
   });
 });
 

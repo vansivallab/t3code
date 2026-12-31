@@ -8,6 +8,8 @@ Fleet is a set of agent skills that organize work across T3 Code threads:
 
 Every level is an ordinary thread you can open and talk to from any device, including the mobile app.
 
+With Thread groups on, each project manager heads its own group in the sidebar: fold it to see the project at a glance, or unfold it to see its feature managers, what each is building, and their pull requests.
+
 ## Install the skills
 
 The skills live in [`skills/`](https://github.com/vansivallab/t3code/tree/main/skills) as `fleet-*` folders. Link them into each agent's skills folder from your checkout:
@@ -25,6 +27,7 @@ Linking (rather than copying) picks up updates whenever you pull. For Beads trac
 
 1. Create a thread with no project and send: `You are the fleet dispatcher. Load the fleet-dispatcher skill.` Pin it. It sets up `~/.fleet/` on its first run.
 2. Ask it for work. For a multi-step project it launches a project manager, which asks which tracker to use and walks you through the plan before any code is written.
+   You can also start a project manager, feature manager or investigation yourself from **New thread**: its menu lists them once the skills are installed, with a few fields above the composer. A feature manager that reports to a project manager sends your request to that project manager, which adds it to the plan.
 3. Turn on **Settings → Labs → Thread groups** to keep each project's threads together, and T3 Connect push to get notified on mobile when a decision needs you.
 
 The design and its reasoning are in [`.plans/agent-hierarchy.md`](https://github.com/vansivallab/t3code/blob/main/.plans/agent-hierarchy.md).
