@@ -34,12 +34,14 @@ if (( check )); then
   exit 1
 fi
 
+# macOS jobs run on Intel: GitHub rarely has an arm64 machine free for us, and a job that never gets
+# one fails Check. Branches from before that choice still say macos-26, so that is mapped too.
 rewritten="$(mktemp)"
 trap 'rm -f "$rewritten"' EXIT
 perl -pe '
   next if /^\s*#/;
   s{(?<![\w/-])blacksmith-\d+vcpu-ubuntu-2404(?![\w-])}{ubuntu-24.04}gi;
-  s{(?<![\w/-])blacksmith-\d+vcpu-macos-(?:26|27)(?![\w-])}{macos-26}gi;
+  s{(?<![\w/-])(?:blacksmith-\d+vcpu-macos-(?:26|27)|macos-26)(?![\w-])}{macos-26-intel}gi;
 ' "$WORKFLOW" > "$rewritten"
 
 unmapped="$(remaining "$rewritten")"
