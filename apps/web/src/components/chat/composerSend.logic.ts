@@ -170,7 +170,7 @@ export function planStarterDraftSend(input: {
   readonly candidates: ReadonlyArray<ThreadStarterCandidate>;
 }): StarterDraftSendPlan {
   const { starter, values } = input.starter;
-  const missing = missingThreadStarterFields(starter, values);
+  const missing = missingThreadStarterFields(starter, values, input.candidates, input.projectId);
   if (missing.length > 0) {
     return {
       kind: "missing-fields",

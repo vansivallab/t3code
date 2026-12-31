@@ -366,7 +366,16 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     if (draft.starter && starterOption && project !== null && environmentId !== null) {
       const { starter } = starterOption;
       const values = draft.starter.values;
-      const missing = missingThreadStarterFields(starter, values);
+      const threads = newChatStarterThreads(
+        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+        environmentId,
+      );
+      const missing = missingThreadStarterFields(
+        starter,
+        values,
+        threadStarterCandidates(threads),
+        project.id,
+      );
       if (missing.length > 0) {
         const fields = starter.fields
           .filter((field) => missing.includes(field.id))
@@ -375,10 +384,6 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         return m(msg`Fill in the role's fields: ${{ fields }}`);
       }
       if (text.trim() === "") return m(msg("Write the request first."));
-      const threads = newChatStarterThreads(
-        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-        environmentId,
-      );
       const plan = planThreadStarter(starter, values, {
         request: text,
         project: projectLabel ?? project.title,

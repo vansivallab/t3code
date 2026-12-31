@@ -113,7 +113,17 @@ describe("threadStarterChoices and defaults", () => {
       tracker: "beads",
       dispatcher: "d1",
     });
-    expect(missingThreadStarterFields(pm, { title: " ", tracker: "beads" })).toEqual(["title"]);
+    expect(
+      missingThreadStarterFields(pm, { title: " ", tracker: "beads" }, candidates, "sandbox"),
+    ).toEqual(["title"]);
+    // A required thread pick that is archived or in another project counts as missing.
+    const required = { ...fm, fields: [{ ...fm.fields[0]!, required: true }] };
+    expect(
+      missingThreadStarterFields(required, { reportsTo: "p3" }, candidates, "sandbox"),
+    ).toEqual(["reportsTo"]);
+    expect(
+      missingThreadStarterFields(required, { reportsTo: "p1" }, candidates, "sandbox"),
+    ).toEqual([]);
   });
 });
 

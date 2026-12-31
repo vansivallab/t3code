@@ -772,7 +772,16 @@ export function NewTaskDraftScreen(props: {
     if (draft.starter && starterOption) {
       const { starter } = starterOption;
       const values = draft.starter.values;
-      const missing = missingThreadStarterFields(starter, values);
+      const threads = newTaskStarterThreads(
+        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+        selectedProject.environmentId,
+      );
+      const missing = missingThreadStarterFields(
+        starter,
+        values,
+        threadStarterCandidates(threads),
+        selectedProject.id,
+      );
       if (missing.length > 0) {
         Dialog.alert(
           gt`Fill in the role's fields`,
@@ -787,10 +796,6 @@ export function NewTaskDraftScreen(props: {
         Dialog.alert(gt`Fill in the role's fields`, gt`Write the request first.`);
         return null;
       }
-      const threads = newTaskStarterThreads(
-        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-        selectedProject.environmentId,
-      );
       const plan = planThreadStarter(starter, values, {
         request: draft.text,
         project: selectedProjectLabel ?? selectedProject.title,

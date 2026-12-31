@@ -101,11 +101,17 @@ export function threadStarterDefaults(
   return values;
 }
 
-/** Ids of visible required fields that are still empty. The request itself is always required. */
+/**
+ * Ids of visible required fields that are still empty, after clearing `thread` picks that are no
+ * longer valid choices. The request itself is always required.
+ */
 export function missingThreadStarterFields(
   starter: ThreadStarter,
   values: ThreadStarterValues,
+  candidates: ReadonlyArray<ThreadStarterCandidate>,
+  projectId: string | null,
 ): ReadonlyArray<string> {
+  values = validThreadStarterValues(starter, values, candidates, projectId);
   return starter.fields
     .filter((field) => field.required === true && field.hidden !== true)
     .filter((field) => (values[field.id] ?? "").trim() === "")
