@@ -130,7 +130,10 @@ export interface ThreadStarterContext {
   readonly candidates: ReadonlyArray<ThreadStarterCandidate>;
 }
 
-/** Clears `thread` picks that are no longer valid choices: archived, gone, or in another project. */
+/**
+ * Clears picks that are no longer valid: a `thread` pick that is archived, gone, or in another
+ * project, and a `choice` value the starter no longer offers.
+ */
 function validThreadStarterValues(
   starter: ThreadStarter,
   values: ThreadStarterValues,
@@ -140,7 +143,13 @@ function validThreadStarterValues(
   const checked: Record<string, string> = { ...values };
   for (const field of starter.fields) {
     const picked = checked[field.id] ?? "";
-    if (field.type !== "thread" || picked === "") continue;
+    if (picked === "") continue;
+    // A choice saved before the skill changed its options counts as none.
+    if (field.type === "choice") {
+      if (!field.options?.some((option) => option.value === picked)) checked[field.id] = "";
+      continue;
+    }
+    if (field.type !== "thread") continue;
     const valid = threadStarterChoices(field, candidates, projectId).some(
       (choice) => choice.threadId === picked,
     );

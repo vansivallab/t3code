@@ -124,6 +124,11 @@ describe("threadStarterChoices and defaults", () => {
     expect(
       missingThreadStarterFields(required, { reportsTo: "p1" }, candidates, "sandbox"),
     ).toEqual([]);
+    // A choice the starter no longer offers counts as none.
+    const requiredChoice = { ...pm, fields: [{ ...pm.fields[1]!, required: true }] };
+    expect(
+      missingThreadStarterFields(requiredChoice, { tracker: "jira" }, candidates, "sandbox"),
+    ).toEqual(["tracker"]);
   });
 });
 

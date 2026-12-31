@@ -772,6 +772,12 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         badge: "PM",
         text: "2 of 4 merged",
       });
+      // Agents read the label back, so one can keep a badge it did not set.
+      const read = yield* call(trusted, "t3_thread_read", { threadId: users });
+      assert.deepEqual((read.structuredContent as { thread: { label?: unknown } }).thread.label, {
+        badge: "PM",
+        text: "2 of 4 merged",
+      });
       yield* call(trusted, "t3_thread_update", { threadId: users, action: "set_label", label: {} });
       assert.isUndefined((yield* projections.getThreadShell(users))?.label);
       for (const [name, args] of [

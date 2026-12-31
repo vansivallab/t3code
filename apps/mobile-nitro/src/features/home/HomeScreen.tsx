@@ -411,7 +411,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.canSnooze === right.data.canSnooze &&
     left.data.snoozePresetSettings === right.data.snoozePresetSettings &&
     left.data.newThreadDestinations === right.data.newThreadDestinations &&
-    left.data.sidebarPane === right.data.sidebarPane,
+    left.data.sidebarPane === right.data.sidebarPane &&
+    left.data.jumpHint === right.data.jumpHint,
   thread: sameThreadRow,
   threadGroup: sameThreadRow,
   threadSlim: sameThreadRow,
@@ -1116,8 +1117,15 @@ function ChatsContent() {
       m,
     ],
   );
+  // A group heading led by a thread stands in for that thread's row, which the list leaves out.
   const jumpRows = useMemo(
-    () => items.filter((entry) => entry.type === "list-thread" || entry.type === "list-pending"),
+    () =>
+      items.filter(
+        (entry) =>
+          entry.type === "list-thread" ||
+          entry.type === "list-pending" ||
+          (entry.type === "list-group" && entry.heading.lead !== null),
+      ),
     [items],
   );
   // A new hold can freeze a different order while scrolling delays the native row update.
@@ -1573,6 +1581,7 @@ function ChatsContent() {
             ),
             newThreadDestinations: groupDestinationsOf(entry.heading.group.id),
             sidebarPane: inSidebar,
+            jumpHint: jumpHintByKey?.get(entry.key),
             onToggle: () => toggleThreadGroup(entry.heading),
           },
         });
@@ -1767,12 +1776,15 @@ function ChatsContent() {
       );
       return true;
     }
+    const thread =
+      entry.type === "list-thread"
+        ? entry.item.thread
+        : entry.type === "list-group"
+          ? entry.heading.lead
+          : null;
+    if (thread === null) return false;
     rememberActiveThreadSearch();
-    openAppLink({
-      kind: "thread",
-      environmentId: entry.item.thread.environmentId,
-      threadId: entry.item.thread.id,
-    });
+    openAppLink({ kind: "thread", environmentId: thread.environmentId, threadId: thread.id });
     return true;
   });
 

@@ -14,7 +14,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type { ThreadStarterField } from "@t3tools/contracts/threadStarter";
 import { msg } from "gt-i18n";
-import { Text, TextInput, View } from "nitro-ui-renderer";
+import { Text, TextInput, type TextInputEdit, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { NewChatStarter } from "../../state/newChat.ts";
@@ -100,6 +100,9 @@ const FIELD_ROW_LAYOUT = {
 const FIELD_LABEL_LAYOUT = { width: 112 } as const;
 const FIELD_VALUE_LAYOUT = { flex: 1, minWidth: 0 } as const;
 
+// Keeps a field's text while its edits would be dropped.
+const rejectEdit = (edit: TextInputEdit) => edit.text;
+
 const menuItem = (id: string, title: string, on: boolean, subtitle?: string): MenuItem => ({
   id,
   title,
@@ -117,6 +120,8 @@ export function NewChatStarterBar(props: {
   readonly options: ReadonlyArray<ThreadStarterOption>;
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
+  /** While the draft sends, its role and fields stay as sent. */
+  readonly disabled: boolean;
   readonly onChange: (starter: NewChatStarter | undefined) => void;
   readonly onSelectWorkspace: (mode: "local" | "worktree") => void;
   readonly onOpenThread: (thread: EnvironmentThreadShell) => void;
@@ -179,11 +184,13 @@ export function NewChatStarterBar(props: {
             <ThreadLabelBadge badge={option.starter.badge} color={theme.muted} />
           ) : null}
           <Icon name="chevron.down" size={11} color={theme.iconMuted} />
-          <MenuOverlay
-            items={items}
-            onSelect={choose}
-            accessibilityTitle={m(msg`Role: ${{ role: roleLabel }}`)}
-          />
+          {props.disabled ? null : (
+            <MenuOverlay
+              items={items}
+              onSelect={choose}
+              accessibilityTitle={m(msg`Role: ${{ role: roleLabel }}`)}
+            />
+          )}
         </View>
         {option?.starter.description ? (
           <Text fontSize={12} color={theme.muted} numberOfLines={2} layout={{ flexShrink: 1 }}>
@@ -200,6 +207,7 @@ export function NewChatStarterBar(props: {
                 field={field}
                 value={values[field.id] ?? ""}
                 choices={threadStarterChoices(field, candidates, props.projectId)}
+                disabled={props.disabled}
                 onChange={(value) =>
                   props.onChange({
                     skillName: option.skillName,
@@ -217,6 +225,7 @@ function StarterFieldRow(props: {
   readonly field: ThreadStarterField;
   readonly value: string;
   readonly choices: ReturnType<typeof threadStarterChoices>;
+  readonly disabled: boolean;
   readonly onChange: (value: string) => void;
 }) {
   const theme = useTheme();
@@ -229,11 +238,13 @@ function StarterFieldRow(props: {
         {current}
       </Text>
       <Icon name="chevron.down" size={11} color={theme.iconMuted} />
-      <MenuOverlay
-        items={items}
-        onSelect={(id) => props.onChange(id === NO_THREAD ? "" : id)}
-        accessibilityTitle={`${field.label}: ${current}`}
-      />
+      {props.disabled ? null : (
+        <MenuOverlay
+          items={items}
+          onSelect={(id) => props.onChange(id === NO_THREAD ? "" : id)}
+          accessibilityTitle={`${field.label}: ${current}`}
+        />
+      )}
     </View>
   );
   return (
@@ -246,6 +257,7 @@ function StarterFieldRow(props: {
           <TextInput
             defaultValue={props.value}
             placeholder={field.placeholder ?? ""}
+            {...(props.disabled ? { onBeforeTextChange: rejectEdit } : {})}
             onTextChanged={(change) => props.onChange(change.text)}
             layout={{ height: 40 }}
           />

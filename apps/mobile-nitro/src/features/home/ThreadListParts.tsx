@@ -36,6 +36,7 @@ import { alert } from "../../ui/uikit.ts";
 import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
 import { warmThread } from "../../state/threads.ts";
 import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
+import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge.tsx";
 import { ThreadLabelBadge } from "./ThreadLabelBadge.tsx";
 import {
   chooseNewThreadInGroup,
@@ -176,6 +177,8 @@ export function ThreadGroupHeader(props: {
   readonly newThreadDestinations: ReadonlyArray<ThreadGroupDestination>;
   readonly onToggle: () => void;
   readonly sidebarPane?: boolean;
+  /** The lead's thread jump hint while the jump modifier is held. */
+  readonly jumpHint?: string | undefined;
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -532,6 +535,7 @@ export function ThreadGroupHeader(props: {
           accessibilityTitle={m(msg`Group actions for ${{ name: heading.group.name }}`)}
         />
       </View>
+      {props.jumpHint ? <ThreadJumpHintBadge label={props.jumpHint} /> : null}
     </View>
   );
 }

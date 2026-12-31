@@ -641,6 +641,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
             options={starterOptions}
             environmentId={environmentId}
             projectId={project.id}
+            disabled={submitting}
             onChange={(starter) => updateNewChat({ starter })}
             onSelectWorkspace={(mode) => {
               if (mode === "local" || context.canWorktree) updateNewChat({ workspaceMode: mode });

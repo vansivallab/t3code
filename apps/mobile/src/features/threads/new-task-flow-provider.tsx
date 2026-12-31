@@ -910,6 +910,7 @@ export function NewTaskFlowProvider(
             : {}),
         ...(launch ? { title: launch.title } : {}),
         ...(launch?.label ? { label: launch.label } : {}),
+        ...(launch && draft.starter ? { starter: { ...draft.starter, request: draft.text } } : {}),
       },
       sourceDraftKey: selectedProjectDraftKey,
       createdAt: metadata.createdAt,

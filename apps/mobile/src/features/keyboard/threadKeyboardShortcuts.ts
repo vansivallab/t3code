@@ -14,7 +14,10 @@ import {
 } from "./hardwareKeyboardCommands";
 
 type ThreadShortcutListItem = ThreadListRowItem | { readonly type: "list-show-more" };
-type ThreadJumpListItem = Extract<ThreadShortcutListItem, { type: "list-thread" | "list-pending" }>;
+type ThreadJumpListItem = Extract<
+  ThreadShortcutListItem,
+  { type: "list-thread" | "list-pending" | "list-group" }
+>;
 
 export const threadJumpHints = createThreadJumpHints();
 
@@ -22,10 +25,13 @@ export function threadJumpIndex(command: HardwareKeyboardCommand) {
   return THREAD_JUMP_KEYBINDING_COMMANDS.findIndex((candidate) => candidate === command);
 }
 
+// A group heading led by a thread stands in for that thread's row, which the list leaves out.
 function threadJumpItems(items: ReadonlyArray<ThreadShortcutListItem>) {
   return items.filter(
     (item): item is ThreadJumpListItem =>
-      item.type === "list-thread" || item.type === "list-pending",
+      item.type === "list-thread" ||
+      item.type === "list-pending" ||
+      (item.type === "list-group" && item.heading.lead !== null),
   );
 }
 
@@ -53,8 +59,11 @@ export function useThreadJumpShortcuts(
   const jumpToThread = (command: HardwareKeyboardCommand) => {
     const target = threadJumpTarget(items, command);
     if (!target) return false;
-    if (target.type === "list-thread") onSelectThread(target.item.thread);
-    else onSelectPendingTask(target.pendingTask);
+    if (target.type === "list-pending") onSelectPendingTask(target.pendingTask);
+    else {
+      const thread = target.type === "list-thread" ? target.item.thread : target.heading.lead;
+      if (thread) onSelectThread(thread);
+    }
     return true;
   };
   useHardwareKeyboardCommand(THREAD_JUMP_KEYBINDING_COMMANDS, jumpToThread);
