@@ -153,7 +153,7 @@ export type DetailRoutes = AddProjectRoutes & {
   ThreadReview: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
-    /** A turn's diff to open on, at its changed file `path`, from a chat file link's Open diff. */
+    /** A turn's diff to open on, from a reply's changes or a file link's Open diff (with `path`). */
     readonly turnCount?: number;
     readonly path?: string;
   };

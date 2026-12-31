@@ -16,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { safeErrorLogAttributes, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  type DiffEditStep,
   DiffEditTimeline,
   EMPTY_DIFF_EDIT_TIMELINE,
   diffEditReplacement,
@@ -179,6 +180,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
 import { useAtomCommand } from "../state/use-atom-command";
+import { projectEnvironment } from "~/state/projects";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { serverEnvironment } from "../state/server";
 import { reviewEnvironment } from "../state/review";
 import { filesystemEnvironment } from "../state/filesystem";
@@ -556,6 +559,7 @@ export default function DiffPanel({
     availableEditors ?? [],
   );
   const getDiffFileContents = useAtomCommand(reviewEnvironment.diffFileContents);
+  const writeProjectFile = useAtomCommand(projectEnvironment.writeFile);
   const atomRegistry = useContext(RegistryContext);
   const gitStatusScopeKey =
     activeThread !== null && activeThread !== undefined && activeCwd != null
@@ -1272,7 +1276,8 @@ export default function DiffPanel({
     // The diff until a refresh brings a newer one than this.
     readonly serverVersion: number;
   } | null>(null);
-  const editScope = collapseScopeKey ?? reviewSectionId;
+  // File keys are paths, so the same path in another repository of this thread is another file.
+  const editScope = `${collapseScopeKey ?? reviewSectionId}:${gitCwd ?? ""}`;
   const canWriteFiles = useEnvironmentScope(
     activeThread?.environmentId ?? null,
     AuthFilesystemWriteScope,
@@ -1717,107 +1722,171 @@ export default function DiffPanel({
     },
   );
   // One file is edited at a time: clicking its code starts it, and leaving it ends it and saves.
-  const startFileEdit = useStableCallback(
-    (
-      fileKey: string,
-      position: { line: number; character: number } | null,
-      onReady?: (editor: DiffFileEditor) => void,
-    ) => {
-      if (fileEdit?.fileKey === fileKey) return;
-      const entry = shownFileEntries.find((candidate) => candidate.fileKey === fileKey);
-      if (!entry || !isFileEditable(entry.fileDiff)) return;
-      const filePath = resolveFileDiffPath(entry.fileDiff);
-      const savedPath = savedFilePath(filePath);
-      // A draft a refused save left behind would block every save from here on.
-      if (
-        activeThread &&
-        preview &&
-        savedPath !== null &&
-        getUnsavedProjectFile(activeThread.environmentId, preview.cwd, savedPath)?.changedOnDisk
-      ) {
-        dropFileDraft({
-          environmentId: activeThread.environmentId,
-          cwd: preview.cwd,
-          relativePath: savedPath,
-        });
-      }
-      if (onReady) {
-        if (collapsedDiffFileKeys.has(fileKey)) toggleDiffFileCollapsed(fileKey);
-        codeViewReveal.request(fileKey);
-      }
-      setFileEdit({
-        scope: editScope,
-        fileKey,
-        filePath,
-        frozen: null,
-        baseline: null,
-        stat: null,
-      });
-      fileEditWroteRef.current = false;
-      undoDepthsRef.current.delete(fileKey);
-      void readFileForEdit(entry.fileDiff).then((read) => {
-        if (read === null) {
-          setFileEdit((current) => (current?.fileKey === fileKey ? null : current));
-          toastManager.add({ type: "error", title: gt`This file can't be edited here.` });
-          return;
-        }
-        finishedEditCountRef.current += 1;
-        const key = `diff-edit:${fileKey}:${finishedEditCountRef.current}`;
-        // The diff is rebuilt from the file as it is now, which a refresh may not have caught up to.
-        const oldFile =
-          entry.fileDiff.type === "new"
-            ? null
-            : { name: read.oldPath, contents: read.oldContents, cacheKey: `${key}:old` };
-        editedFileRef.current = { fileKey, filePath: read.newPath, oldFile };
-        lastEditedTextRef.current.set(fileKey, uniformLineEndings(read.newContents));
-        const fileDiff = parseDiffFromFile(oldFile, {
-          name: read.newPath,
-          contents: read.newContents,
-          cacheKey: `${key}:new`,
-        });
-        setFileEdit((current) =>
-          current?.fileKey === fileKey && current.frozen === null
-            ? {
-                ...current,
-                baseline: read.newContents,
-                frozen: { fileDiff, fileVersion: entry.fileVersion },
-              }
-            : current,
-        );
-      });
-      // The editor attaches once the file is read and loaded, a few frames after this click.
-      let frames = 0;
-      const placeCaret = () => {
-        const editor = codeViewHandleRef.current?.getInstance()?.getEditor(fileKey);
-        // Pierre makes the code editable in the render that measures its text; stepping history
-        // before then throws.
-        if (editor?.getFile() === undefined || !isDiffFileEditable(ownerWindow.document, fileKey)) {
-          frames += 1;
-          if (frames < 300) ownerWindow.requestAnimationFrame(placeCaret);
-          return;
-        }
-        if (position) editor.setSelections([{ start: position, end: position, direction: "none" }]);
-        editor.focus();
-        onReady?.(editor);
+  const startFileEdit = useStableCallback(function beginFileEdit(
+    fileKey: string,
+    position: { line: number; character: number } | null,
+    onReady?: (editor: DiffFileEditor) => void,
+  ) {
+    if (fileEdit?.fileKey === fileKey) return;
+    const entry = shownFileEntries.find((candidate) => candidate.fileKey === fileKey);
+    if (!entry || !isFileEditable(entry.fileDiff)) return;
+    const filePath = resolveFileDiffPath(entry.fileDiff);
+    const savedPath = savedFilePath(filePath);
+    // A draft a refused save left behind would block every save from here on, and it holds edits
+    // the person has not given up, so they choose before it goes.
+    if (
+      activeThread &&
+      preview &&
+      savedPath !== null &&
+      getUnsavedProjectFile(activeThread.environmentId, preview.cwd, savedPath)?.changedOnDisk
+    ) {
+      const target = {
+        environmentId: activeThread.environmentId,
+        cwd: preview.cwd,
+        relativePath: savedPath,
       };
-      requestAnimationFrame(placeCaret);
-    },
-  );
+      void requestConfirmDialog(
+        `${gt`${{ path: filePath }} changed on disk while you were editing.`}\n${gt`Drop your unsaved edits and edit the version on disk? To keep your edits instead, open the file.`}`,
+        { variant: "destructive" },
+      )?.then((confirmed) => {
+        if (confirmed !== true) return;
+        dropFileDraft(target);
+        beginFileEdit(fileKey, position, onReady);
+      });
+      return;
+    }
+    if (onReady) {
+      if (collapsedDiffFileKeys.has(fileKey)) toggleDiffFileCollapsed(fileKey);
+      codeViewReveal.request(fileKey);
+    }
+    setFileEdit({
+      scope: editScope,
+      fileKey,
+      filePath,
+      frozen: null,
+      baseline: null,
+      stat: null,
+    });
+    fileEditWroteRef.current = false;
+    undoDepthsRef.current.delete(fileKey);
+    void readFileForEdit(entry.fileDiff).then((read) => {
+      if (read === null) {
+        setFileEdit((current) => (current?.fileKey === fileKey ? null : current));
+        toastManager.add({ type: "error", title: gt`This file can't be edited here.` });
+        return;
+      }
+      finishedEditCountRef.current += 1;
+      const key = `diff-edit:${fileKey}:${finishedEditCountRef.current}`;
+      // The diff is rebuilt from the file as it is now, which a refresh may not have caught up to.
+      const oldFile =
+        entry.fileDiff.type === "new"
+          ? null
+          : { name: read.oldPath, contents: read.oldContents, cacheKey: `${key}:old` };
+      editedFileRef.current = { fileKey, filePath: read.newPath, oldFile };
+      lastEditedTextRef.current.set(fileKey, uniformLineEndings(read.newContents));
+      const fileDiff = parseDiffFromFile(oldFile, {
+        name: read.newPath,
+        contents: read.newContents,
+        cacheKey: `${key}:new`,
+      });
+      setFileEdit((current) =>
+        current?.fileKey === fileKey && current.frozen === null
+          ? {
+              ...current,
+              baseline: read.newContents,
+              frozen: { fileDiff, fileVersion: entry.fileVersion },
+            }
+          : current,
+      );
+    });
+    // The editor attaches once the file is read and loaded, a few frames after this click.
+    let frames = 0;
+    const placeCaret = () => {
+      const editor = codeViewHandleRef.current?.getInstance()?.getEditor(fileKey);
+      // Pierre makes the code editable in the render that measures its text; stepping history
+      // before then throws.
+      if (editor?.getFile() === undefined || !isDiffFileEditable(ownerWindow.document, fileKey)) {
+        frames += 1;
+        if (frames < 300) ownerWindow.requestAnimationFrame(placeCaret);
+        return;
+      }
+      if (position) editor.setSelections([{ start: position, end: position, direction: "none" }]);
+      editor.focus();
+      onReady?.(editor);
+    };
+    ownerWindow.requestAnimationFrame(placeCaret);
+  });
+  const moveEditStep = (direction: "undo" | "redo", step: DiffEditStep) => {
+    const latest = readEditTimeline();
+    writeEditTimeline(
+      direction === "undo"
+        ? { undo: latest.undo.slice(0, -1), redo: [...latest.redo, step] }
+        : { undo: [...latest.undo, step], redo: latest.redo.slice(0, -1) },
+    );
+  };
+  const forgetChangedEditFile = (step: DiffEditStep) => {
+    // The file changed since this step, so replaying it would overwrite that change.
+    writeEditTimeline(forgetDiffEditFile(readEditTimeline(), step.fileKey));
+    toastManager.add({
+      type: "info",
+      title: gt`${{ path: step.filePath }} changed since your edit, so it can't be undone here.`,
+    });
+  };
+  // A file the diff does not show, because an edit put it back to its base or its test files are
+  // hidden, has no editor to step in; its text is stepped on disk and the diff refreshed.
+  const stepEditOnDisk = async (direction: "undo" | "redo", step: DiffEditStep) => {
+    const expected = direction === "undo" ? step.after : step.before;
+    const target = direction === "undo" ? step.before : step.after;
+    const relativePath = savedFilePath(step.filePath);
+    if (!activeThread || !preview || !selectedGitSource || relativePath === null) {
+      forgetChangedEditFile(step);
+      return;
+    }
+    const read = await getDiffFileContents({
+      environmentId: activeThread.environmentId,
+      input: {
+        cwd: preview.cwd,
+        sourceKind: selectedGitSource.kind,
+        changeType: "change",
+        baseRef: selectedGitSource.baseRef,
+        headRef: selectedGitSource.headRef,
+        oldPath: step.filePath,
+        newPath: step.filePath,
+      },
+    });
+    if (read._tag !== "Success") return;
+    const current = read.value.newContents;
+    if (uniformLineEndings(current) !== uniformLineEndings(expected)) {
+      forgetChangedEditFile(step);
+      return;
+    }
+    const written = await writeProjectFile({
+      environmentId: activeThread.environmentId,
+      input: {
+        cwd: preview.cwd,
+        relativePath,
+        contents: target,
+        ifRevisions: [fileContentRevision(current)],
+      },
+    });
+    if (written._tag !== "Success") return;
+    moveEditStep(direction, step);
+    refreshDiffFromUserAction();
+  };
   const stepEditHistory = useStableCallback((direction: "undo" | "redo") => {
     const timeline = readEditTimeline();
     const step = (direction === "undo" ? timeline.undo : timeline.redo).at(-1);
-    if (step === undefined || !shownFileKeys.includes(step.fileKey)) return false;
+    if (step === undefined) return false;
+    if (!shownFileKeys.includes(step.fileKey)) {
+      void stepEditOnDisk(direction, step);
+      return true;
+    }
     const expected = direction === "undo" ? step.after : step.before;
     const target = direction === "undo" ? step.before : step.after;
     const apply = (editor: DiffFileEditor) => {
       const current = editor.getText();
       if (current !== expected) {
-        // The file changed since this step, so replaying it would overwrite that change.
-        writeEditTimeline(forgetDiffEditFile(readEditTimeline(), step.fileKey));
-        toastManager.add({
-          type: "info",
-          title: gt`${{ path: step.filePath }} changed since your edit, so it can't be undone here.`,
-        });
+        forgetChangedEditFile(step);
         return;
       }
       const { range, newText, caret } = diffEditReplacement(current, target);
@@ -1826,12 +1895,7 @@ export default function DiffPanel({
       editor.applyEdits([{ range, newText }]);
       replayTextRef.current = null;
       editor.setSelections([{ start: caret, end: caret, direction: "none" }]);
-      const latest = readEditTimeline();
-      writeEditTimeline(
-        direction === "undo"
-          ? { undo: latest.undo.slice(0, -1), redo: [...latest.redo, step] }
-          : { undo: [...latest.undo, step], redo: latest.redo.slice(0, -1) },
-      );
+      moveEditStep(direction, step);
       const editState = editor.getEditState();
       undoDepthsRef.current.set(step.fileKey, editState?.document.history.undoStack.length ?? 0);
       // An editor just reattached can change without reporting it, so save from its text.

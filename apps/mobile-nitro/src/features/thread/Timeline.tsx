@@ -101,6 +101,7 @@ import {
   openQuoteAssistantMessageSheet,
 } from "./AssistantCitationSheet.tsx";
 import { ForkButton } from "./ForkButton.tsx";
+import { TurnChangesButton } from "./TurnChangesButton.tsx";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle.tsx";
 import { MessageMarkdown, useThreadLinkPress } from "./MessageMarkdown.tsx";
 import { useLinkedThreadReach } from "./ThreadAgentsScreen.tsx";
@@ -980,6 +981,12 @@ const AssistantMessage = memo(function AssistantMessage(props: {
       : noStreamingText,
   );
   const onCite = useCiteSelection(message.id);
+  // A reply's turn is its own thread's: inherited history (a side chat's parent) has its source.
+  const diffThreadId = message.projectedItem?.sourceThreadId ?? threadRef.threadId;
+  const diffRef = useMemo(
+    () => ({ environmentId: threadRef.environmentId, threadId: diffThreadId }),
+    [threadRef.environmentId, diffThreadId],
+  );
   const text = liveText ?? message.text;
   const shownText = useMemo(() => blankCodexQuestionFences(text), [text]);
   const attachments = message.attachments ?? [];
@@ -1021,6 +1028,9 @@ const AssistantMessage = memo(function AssistantMessage(props: {
       )}
       {props.showMeta ? (
         <View layout={ASSISTANT_META_LAYOUT}>
+          {message.streaming ? null : (
+            <TurnChangesButton diffRef={diffRef} messageId={message.id} />
+          )}
           <CopyButton text={text} size={30} />
           {canQuote && hasText ? (
             <Pressable

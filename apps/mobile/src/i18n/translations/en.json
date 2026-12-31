@@ -2636,6 +2636,7 @@
   "9993eae2878cea04": "Compacting context",
   "c00fece8b9e39d92": "Loading earlier activity…",
   "98445e1881643eb7": "Load earlier activity",
+  "eb37a5644bb90908": "Show the changes from this turn",
   "f583165987358d39": "Waiting to retry.",
   "d78f456d2f703d4b": ["Resumes ", ["date"], "."],
   "d9bd02973d2041d5": ["Reset ", ["date"], "."],

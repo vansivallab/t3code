@@ -3269,6 +3269,8 @@
   "77db329b7ed9ed27": "Chargement du commit...",
   "3f0383fb3807f7e0": "Chargement des modifications...",
   "6a04fa75dce373d6": "Le contenu des fichiers du diff n’est pas disponible pour cette sélection.",
+  "47b7edbd0da764a8": [["path"], " a été modifié sur le disque pendant que vous l’éditiez."],
+  "0b43ddddd0b2bdd0": "Abandonner vos modifications non enregistrées et éditer la version sur le disque ? Pour garder vos modifications, ouvrez plutôt le fichier.",
   "5e80d222e613ecd0": "Ce fichier ne peut pas être modifié ici.",
   "b4057b58297d1f47": [["path"], " a changé depuis votre modification ; impossible de l'annuler ici."],
   "49ba0ee85dbf1d96": ["Abandonner les modifications de ", ["path"], " ?"],

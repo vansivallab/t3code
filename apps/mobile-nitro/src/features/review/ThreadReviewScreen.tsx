@@ -167,7 +167,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       ),
     [thread],
   );
-  // A file link's Open diff names a turn and a file in it; the selection starts on that turn.
+  // A reply's changes, or a file link's Open diff, names a turn; the selection starts on it.
   const target = inspector === undefined ? routeParams : null;
   const [storedSectionId, setStoredSectionId] = useState<string | null>(() =>
     target?.turnCount === undefined

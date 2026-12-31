@@ -3013,6 +3013,8 @@
   "77db329b7ed9ed27": "Läser in commit...",
   "3f0383fb3807f7e0": "Läser in ändringar...",
   "6a04fa75dce373d6": "Diffens filinnehåll är inte tillgängligt för den här markeringen.",
+  "47b7edbd0da764a8": [["path"], " ändrades på disken medan du redigerade."],
+  "0b43ddddd0b2bdd0": "Släng dina osparade ändringar och redigera versionen på disken? Öppna filen för att behålla dina ändringar i stället.",
   "5e80d222e613ecd0": "Den här filen kan inte redigeras här.",
   "b4057b58297d1f47": [["path"], " har ändrats sedan din redigering, så den kan inte ångras här."],
   "49ba0ee85dbf1d96": ["Kasta ändringar i ", ["path"], "?"],

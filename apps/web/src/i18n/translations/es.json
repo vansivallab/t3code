@@ -3243,6 +3243,8 @@
   "77db329b7ed9ed27": "Cargando commit...",
   "3f0383fb3807f7e0": "Cargando cambios...",
   "6a04fa75dce373d6": "El contenido de los archivos del diff no está disponible para esta selección.",
+  "47b7edbd0da764a8": [["path"], " cambió en el disco mientras lo editabas."],
+  "0b43ddddd0b2bdd0": "¿Descartar tus cambios sin guardar y editar la versión del disco? Para conservar tus cambios, abre el archivo.",
   "5e80d222e613ecd0": "Este archivo no se puede editar aquí.",
   "b4057b58297d1f47": [["path"], " cambió desde tu edición, así que no se puede deshacer aquí."],
   "49ba0ee85dbf1d96": ["¿Descartar cambios en ", ["path"], "?"],

@@ -3698,6 +3698,8 @@
   "77db329b7ed9ed27": "Wczytywanie commita...",
   "3f0383fb3807f7e0": "Wczytywanie zmian...",
   "6a04fa75dce373d6": "Zawartość pliku diff jest niedostępna dla tego zaznaczenia.",
+  "47b7edbd0da764a8": [["path"], " zmienił się na dysku podczas edycji."],
+  "0b43ddddd0b2bdd0": "Odrzucić niezapisane zmiany i edytować wersję z dysku? Aby zachować swoje zmiany, otwórz zamiast tego plik.",
   "5e80d222e613ecd0": "Tego pliku nie można tu edytować.",
   "b4057b58297d1f47": [["path"], " zmienił się od Twojej edycji, więc nie można jej tu cofnąć."],
   "49ba0ee85dbf1d96": ["Odrzucić zmiany w ", ["path"], "?"],

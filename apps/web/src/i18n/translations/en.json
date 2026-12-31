@@ -2761,6 +2761,8 @@
   "77db329b7ed9ed27": "Loading commit...",
   "3f0383fb3807f7e0": "Loading changes...",
   "6a04fa75dce373d6": "Diff file contents are unavailable for this selection.",
+  "47b7edbd0da764a8": [["path"], " changed on disk while you were editing."],
+  "0b43ddddd0b2bdd0": "Drop your unsaved edits and edit the version on disk? To keep your edits instead, open the file.",
   "5e80d222e613ecd0": "This file can't be edited here.",
   "b4057b58297d1f47": [["path"], " changed since your edit, so it can't be undone here."],
   "49ba0ee85dbf1d96": ["Discard changes to ", ["path"], "?"],

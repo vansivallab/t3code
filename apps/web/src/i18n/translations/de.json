@@ -3357,6 +3357,8 @@
   "77db329b7ed9ed27": "Commit wird geladen...",
   "3f0383fb3807f7e0": "Änderungen werden geladen...",
   "6a04fa75dce373d6": "Für diese Auswahl sind keine Diff-Dateiinhalte verfügbar.",
+  "47b7edbd0da764a8": [["path"], " wurde auf dem Datenträger geändert, während du bearbeitet hast."],
+  "0b43ddddd0b2bdd0": "Ungespeicherte Änderungen verwerfen und die Version auf dem Datenträger bearbeiten? Um deine Änderungen zu behalten, öffne stattdessen die Datei.",
   "5e80d222e613ecd0": "Diese Datei kann hier nicht bearbeitet werden.",
   "b4057b58297d1f47": [["path"], " wurde seit deiner Änderung geändert und lässt sich hier nicht rückgängig machen."],
   "49ba0ee85dbf1d96": ["Änderungen an ", ["path"], " verwerfen?"],
