@@ -82,6 +82,7 @@ import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReview
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
+import * as ReviewService from "../review/ReviewService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHost.ts";
@@ -96,6 +97,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowForge from "../workflows/WorkflowForge.ts";
+import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import * as LayoutCommandApprovals from "../workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
@@ -287,6 +289,7 @@ const layerGitWorkflow = GitWorkflowService.layer.pipe(Layer.provideMerge(layerG
 const layerVcsStatusAndTasks = Layer.mergeAll(
   VcsStatusBroadcaster.layer.pipe(Layer.provide(VcsStatusBroadcaster.layerAutoPullPolicy)),
   TaskFolders.layer,
+  ReviewService.layer.pipe(Layer.provide(KnownWorkspaces.layer)),
 ).pipe(Layer.provideMerge(layerGitWorkflow));
 
 const layerRuntime = RuntimeLayer.layerProduction.pipe(Layer.provideMerge(layerVcsStatusAndTasks));

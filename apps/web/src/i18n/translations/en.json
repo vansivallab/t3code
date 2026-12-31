@@ -314,6 +314,8 @@
   "643f82a656804ba7": [["count", "plural", { "one": ["Tried to prepare ", ["count"], " attachment upload"], "other": ["Tried to prepare ", ["count"], " attachment uploads"] }]],
   "c6287747d6866166": [["count", "plural", { "one": ["Discarded ", ["count"], " pending attachment"], "other": ["Discarded ", ["count"], " pending attachments"] }]],
   "4d039d9988e03605": [["count", "plural", { "one": ["Tried to discard ", ["count"], " pending attachment"], "other": ["Tried to discard ", ["count"], " pending attachments"] }]],
+  "e60e674b29d6bd5f": [["count", "plural", { "one": ["Discarded changes to ", ["count"], " file"], "other": ["Discarded changes to ", ["count"], " files"] }]],
+  "b5cfdce4bd262566": [["count", "plural", { "one": ["Tried to discard changes to ", ["count"], " file"], "other": ["Tried to discard changes to ", ["count"], " files"] }]],
   "d5bd9f385954e282": [["count", "plural", { "one": ["Watching ", ["count"], " pull request"], "other": ["Watching ", ["count"], " pull requests"] }]],
   "48a25443db00cfd3": [["count", "plural", { "one": ["Tried to watch ", ["count"], " pull request"], "other": ["Tried to watch ", ["count"], " pull requests"] }]],
   "ad84e1d9c7551773": [["count", "plural", { "one": ["Stopped watching ", ["count"], " pull request"], "other": ["Stopped watching ", ["count"], " pull requests"] }]],
@@ -1746,6 +1748,9 @@
       { "completed": "Discarded a pending attachment", "declined": "Declined to discard a pending attachment", "failed": "Failed to discard a pending attachment", "inProgress": "Discarding a pending attachment", "other": "Discarding a pending attachment", "stopped": "Stopped discarding a pending attachment" }
     ]
   ],
+  "23ba48d7432cbac1": [
+    ["status", "select", { "completed": "Discarded a file's changes", "declined": "Declined to discard a file's changes", "failed": "Failed to discard a file's changes", "inProgress": "Discarding a file's changes", "other": "Discarding a file's changes", "stopped": "Stopped discarding a file's changes" }]
+  ],
   "a2c00b05962feb5d": [["status", "select", { "completed": "Sent attachments", "declined": "Declined to send attachments", "failed": "Failed to send attachments", "inProgress": "Sending attachments", "other": "Sending attachments", "stopped": "Stopped sending attachments" }]],
   "e94470fd5a59f0d7": [["status", "select", { "completed": "Previewed an HTML page", "declined": "Declined to preview an HTML page", "failed": "Failed to preview an HTML page", "inProgress": "Previewing an HTML page", "other": "Previewing an HTML page", "stopped": "Stopped previewing an HTML page" }]],
   "2a97245638df3df5": [["status", "select", { "completed": "Rendered an HTML page", "declined": "Declined to render an HTML page", "failed": "Failed to render an HTML page", "inProgress": "Rendering an HTML page", "other": "Rendering an HTML page", "stopped": "Stopped rendering an HTML page" }]],
@@ -1987,6 +1992,7 @@
   "69cb2e4ce24a942c": "Clone a repository",
   "fa4dbbe16a2692d1": "Prepare an attachment upload",
   "3b27f87b265de32a": "Discard a pending attachment",
+  "6c0922ac61cc8685": "Discard a file's changes",
   "465f0a0a3fb6f95c": "Send attachments",
   "80aef62df7099103": "Preview an HTML page",
   "adc1435d48c7bf60": "Render an HTML page",

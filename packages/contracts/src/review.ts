@@ -4,7 +4,7 @@ import { GitCommandError } from "./git.ts";
 import { VcsError } from "./vcs.ts";
 
 // An object id or HEAD, never an option-looking ref, since it is passed to git as a revision.
-const ReviewMergeBase = Schema.String.check(
+export const ReviewMergeBase = Schema.String.check(
   Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64}|HEAD)$/),
 );
 

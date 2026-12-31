@@ -45,6 +45,7 @@ import { useOptionalAtomValue } from "../../state/optionalAtom.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { reviewEnvironment } from "../../state/review.ts";
+import { projectEnvironment } from "../../state/projects.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
 import {
@@ -61,7 +62,15 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, chooseOption, confirm, showAlert } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { useThreadWorkspace } from "../files/threadWorkspace.ts";
+import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands.ts";
 import { ChangedFilesInspectorPane } from "./ChangedFilesInspectorPane.tsx";
+import {
+  type DiffEditTarget,
+  diffEditScope,
+  stepDiffEdit,
+  useDiffEditHistory,
+  workspaceFilePath,
+} from "./diffFileEdits.ts";
 import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter.ts";
 import {
   EMPTY_REVIEW_COMMENT_SELECTION,
@@ -70,6 +79,7 @@ import {
   reviewCommentSelectionAtom,
 } from "./reviewCommentSelection.ts";
 import { type ReviewDiffHandle, ReviewDiffView } from "./ReviewDiffView.tsx";
+import { ThreadPullRequestBar } from "./ThreadPullRequestBar.tsx";
 import {
   applyReviewDiffMetadata,
   buildReviewSectionItems,
@@ -357,6 +367,62 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           if (atom !== null) appAtomRegistry.refresh(atom);
         };
 
+  // Only a diff whose new side is the working tree shows text that a save would change.
+  const canWriteFiles = useAtomValue(projectEnvironment.writeFile.permissionAtom(environmentId));
+  const editSource = section?.source;
+  const rootPath = status?.workingTree.rootPath;
+  const editKind =
+    section?.kind === "working-tree" ||
+    (section?.kind === "branch-range" && editSource?.mergeBase !== undefined)
+      ? section.kind
+      : null;
+  const editTarget: DiffEditTarget | null =
+    !canWriteFiles ||
+    gitCwd === null ||
+    section === null ||
+    editSource === undefined ||
+    editKind === null
+      ? null
+      : {
+          environmentId,
+          threadId,
+          sectionId: section.id,
+          cwd: gitCwd,
+          sourceKind: editKind,
+          baseRef: editSource.baseRef,
+          headRef: editSource.headRef,
+          ...(rootPath === undefined ? {} : { rootPath }),
+        };
+  const editHistory = useDiffEditHistory(editTarget === null ? null : diffEditScope(editTarget));
+  const stepEdit = (direction: "undo" | "redo") =>
+    editTarget !== null && stepDiffEdit(editTarget, direction);
+  useHardwareKeyboardCommand(editTarget === null ? [] : ["editUndo", "editRedo"], (command) =>
+    stepEdit(command === "editRedo" ? "redo" : "undo"),
+  );
+  // Deleted files have nothing to edit; one without hunks is binary or empty.
+  const editFile =
+    editTarget === null
+      ? null
+      : (fileId: string) => {
+          const file = parsed.kind === "files" ? parsed.files.find((f) => f.id === fileId) : null;
+          if (
+            file == null ||
+            file.changeType === "deleted" ||
+            file.withheld === true ||
+            (file.hunks?.length ?? 0) === 0 ||
+            workspaceFilePath(editTarget, file.path) === null
+          ) {
+            return null;
+          }
+          return () =>
+            navigation.push("ThreadReviewEdit", {
+              ...editTarget,
+              path: file.path,
+              previousPath: file.previousPath,
+              changeType: file.changeType,
+            });
+        };
+
   const scope =
     section === null
       ? null
@@ -483,6 +549,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
   // The diff reports no file while scrolled to its top, where the first file starts.
   const [visibleFileId, setVisibleFileId] = useState<string | null>(null);
   const visibleFile = data.files.find((file) => file.id === visibleFileId) ?? data.files[0] ?? null;
+  const editVisibleFile = visibleFile === null ? null : (editFile?.(visibleFile.id) ?? null);
   const fileMenu =
     visibleFile === null
       ? null
@@ -502,6 +569,16 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
                   icon: "checkmark.circle",
                   onPress: () => toggleViewed(visibleFile.id),
                 },
+            ...(editVisibleFile === null
+              ? []
+              : [
+                  {
+                    id: "edit",
+                    title: m(msg("Edit file")),
+                    icon: "pencil",
+                    onPress: editVisibleFile,
+                  },
+                ]),
             ...(discardFile === null
               ? []
               : [
@@ -539,7 +616,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
     });
   };
   // Which files are viewed sets the list's order, so the pane re-renders when that set changes.
-  const filesRevision = `${sectionKey}:${data.files.length}:${[...viewed].join("\n")}:${selectedFileId ?? ""}:${discardFile === null ? 0 : 1}`;
+  const filesRevision = `${sectionKey}:${data.files.length}:${[...viewed].join("\n")}:${selectedFileId ?? ""}:${discardFile === null ? 0 : 1}:${editTarget === null ? 0 : 1}`;
   const inspectorConfig: SplitInspectorConfig | null =
     !canUseInspector || data.files.length === 0
       ? null
@@ -559,6 +636,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
                   onSelectFile={scrollToChangedFile}
                   onToggleViewedFile={toggleViewed}
                   onDiscardFile={discardFile === null ? null : (fileId) => void discardFile(fileId)}
+                  editFile={(fileId) => editFile?.(fileId) ?? null}
                 />
               ),
             },
@@ -603,18 +681,24 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           ...(subtitle ? { subtitle } : {}),
         }}
         actions={{
-          items:
+          items: [
+            ...(editHistory.canUndo
+              ? [{ id: "undo", title: m(msg("Undo")), systemImage: "arrow.uturn.backward" }]
+              : []),
+            ...(editHistory.canRedo
+              ? [{ id: "redo", title: m(msg("Redo")), systemImage: "arrow.uturn.forward" }]
+              : []),
             inspector === undefined
-              ? [{ id: "files", title: m(msg("Jump to file")), systemImage: "list.bullet" }]
-              : [
-                  {
-                    id: "maximize",
-                    title: m(msg("Expand")),
-                    systemImage: "arrow.up.left.and.arrow.down.right",
-                  },
-                ],
+              ? { id: "files", title: m(msg("Jump to file")), systemImage: "list.bullet" }
+              : {
+                  id: "maximize",
+                  title: m(msg("Expand")),
+                  systemImage: "arrow.up.left.and.arrow.down.right",
+                },
+          ],
           onSelect: (id) => {
-            if (id === "maximize") inspector?.onMaximize();
+            if (id === "undo" || id === "redo") stepEdit(id);
+            else if (id === "maximize") inspector?.onMaximize();
             else jumpToFile();
           },
         }}
@@ -651,6 +735,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           },
         }}
       />
+      <ThreadPullRequestBar threadRef={threadRef} />
       {empty ? (
         <ListMessage {...empty} />
       ) : (

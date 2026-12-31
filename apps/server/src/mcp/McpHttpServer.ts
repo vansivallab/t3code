@@ -113,6 +113,8 @@ import {
   PreviewSnapshotToolkit,
   PreviewStandardToolkit,
 } from "./toolkits/preview/tools.ts";
+import * as ReviewHandlers from "./toolkits/review/handlers.ts";
+import { ReviewToolkit } from "./toolkits/review/tools.ts";
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
 import * as WorktreeMcpService from "./WorktreeMcpService.ts";
@@ -1671,6 +1673,8 @@ const layerWorktreeToolkitRegistration = servedToolkitRegistration(
   WorktreeHandlers.layer,
 ).pipe(Layer.provide(WorktreeMcpService.layer));
 
+const layerReviewToolkit = servedToolkitRegistration(ReviewToolkit, ReviewHandlers.layer);
+
 const layerPreviewControlsRegistration = servedToolkitRegistration(
   PreviewControlsToolkit,
   PreviewControlsHandlers.layer,
@@ -1783,6 +1787,7 @@ export const layerTools = Layer.mergeAll(
   layerHomeWidgetToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
+  layerReviewToolkit,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,

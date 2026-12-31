@@ -1924,6 +1924,23 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Discard\nDiscarding\nDiscarded\na file's changes",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Discarding a file's changes",
+            completed: "Discarded a file's changes",
+            failed: "Failed to discard a file's changes",
+            declined: "Declined to discard a file's changes",
+            stopped: "Stopped discarding a file's changes",
+            other: "Discarding a file's changes",
+          },
+        )}`,
+    },
+  ],
+  [
     "Send\nSending\nSent\nattachments",
     {
       detail: ({ status }: { status: string }) =>

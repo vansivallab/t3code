@@ -20,6 +20,8 @@ import type {
 } from "@t3tools/contracts/pullRequest";
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
+import type { DiffEditFile, DiffEditTarget } from "./features/review/diffFileEdits.ts";
+
 /** The root stack: just the tabs. `Tabs` params open a screen in a tab's stack. */
 export type RootRoutes = {
   Tabs:
@@ -191,6 +193,8 @@ export type DetailRoutes = AddProjectRoutes & {
   ThreadLocalPreview: { readonly environmentId: EnvironmentId; readonly url: string };
   /** apps/mobile's review comment sheet for the line selection the review screen holds. */
   ThreadReviewComment: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  /** A working-tree file of the review's diff, edited full screen and saved to disk. */
+  ThreadReviewEdit: DiffEditTarget & DiffEditFile;
   /** A folder of the thread's workspace; `directory` is relative to it, the root when absent. */
   ThreadFiles: {
     readonly environmentId: EnvironmentId;

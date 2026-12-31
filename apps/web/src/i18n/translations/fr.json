@@ -320,6 +320,8 @@
   "643f82a656804ba7": [["count", "plural", { "one": ["Tentative de préparation de ", ["count"], " envoi de pièce jointe"], "other": ["Tentative de préparation de ", ["count"], " envois de pièces jointes"] }]],
   "c6287747d6866166": [["count", "plural", { "one": [["count"], " pièce jointe en attente abandonnée"], "other": [["count"], " pièces jointes en attente abandonnées"] }]],
   "4d039d9988e03605": [["count", "plural", { "one": ["Tentative d’abandon de ", ["count"], " pièce jointe en attente"], "other": ["Tentative d’abandon de ", ["count"], " pièces jointes en attente"] }]],
+  "e60e674b29d6bd5f": [["count", "plural", { "one": ["Modifications de ", ["count"], " fichier abandonnées"], "other": ["Modifications de ", ["count"], " fichiers abandonnées"] }]],
+  "b5cfdce4bd262566": [["count", "plural", { "one": ["Tentative d’abandon des modifications de ", ["count"], " fichier"], "other": ["Tentative d’abandon des modifications de ", ["count"], " fichiers"] }]],
   "d5bd9f385954e282": [["count", "plural", { "one": ["Surveillance de ", ["count"], " pull request"], "other": ["Surveillance de ", ["count"], " pull requests"] }]],
   "48a25443db00cfd3": [["count", "plural", { "one": ["Tentative de suivi de ", ["count"], " pull request"], "other": ["Tentative de suivi de ", ["count"], " pull requests"] }]],
   "ad84e1d9c7551773": [["count", "plural", { "one": ["Fin de la surveillance de ", ["count"], " pull request"], "other": ["Fin de la surveillance de ", ["count"], " pull requests"] }]],
@@ -2252,6 +2254,20 @@
       }
     ]
   ],
+  "23ba48d7432cbac1": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Modifications d’un fichier abandonnées",
+        "declined": "Abandon des modifications d’un fichier refusé",
+        "failed": "Échec de l’abandon des modifications d’un fichier",
+        "inProgress": "Abandon des modifications d’un fichier",
+        "other": "Abandon des modifications d’un fichier",
+        "stopped": "Abandon des modifications d’un fichier interrompu"
+      }
+    ]
+  ],
   "a2c00b05962feb5d": [["status", "select", { "completed": "Pièces jointes envoyées", "declined": "Refus d’envoyer des pièces jointes", "failed": "Impossible d’envoyer des pièces jointes", "inProgress": "Envoi de pièces jointes", "other": "Envoi de pièces jointes", "stopped": "Arrêt de l’envoi de pièces jointes" }]],
   "e94470fd5a59f0d7": [
     ["status", "select", { "completed": "Aperçu d’une page HTML affiché", "declined": "Refus de prévisualiser une page HTML", "failed": "Impossible de prévisualiser une page HTML", "inProgress": "Aperçu d’une page HTML", "other": "Aperçu d’une page HTML", "stopped": "Arrêt de l’aperçu d’une page HTML" }]
@@ -2495,6 +2511,7 @@
   "69cb2e4ce24a942c": "Cloner un dépôt",
   "fa4dbbe16a2692d1": "Préparer l’envoi d’une pièce jointe",
   "3b27f87b265de32a": "Abandonner une pièce jointe en attente",
+  "6c0922ac61cc8685": "Abandonner les modifications d’un fichier",
   "465f0a0a3fb6f95c": "Envoyer des pièces jointes",
   "80aef62df7099103": "Prévisualiser une page HTML",
   "adc1435d48c7bf60": "Rendre une page HTML",

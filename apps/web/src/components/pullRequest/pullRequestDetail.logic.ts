@@ -28,15 +28,11 @@ import {
   markdownTree,
 } from "~/markdown/wordsHast";
 import { PREVIEW_BLOCK_TAGS } from "./pullRequestMarkdown.logic";
-import {
-  classifyPullRequestChecks,
-  isPullRequestConflicting,
-} from "@t3tools/client-runtime/pull-request-bar-status";
-
 export {
   classifyPullRequestChecks,
   isPullRequestConflicting,
   pullRequestBarDeployment,
+  resolveThreadPanelPullRequestAction,
   resolveThreadPullRequestBarStatus,
   type PullRequestChecksState,
   type ThreadPullRequestBarStatus,
@@ -362,22 +358,6 @@ export function groupPullRequestChecks(checks: ReadonlyArray<PullRequestCheck>) 
     running: checks.filter((check) => check.status === "pending"),
     completed: checks.filter((check) => ["success", "skipped", "neutral"].includes(check.status)),
   };
-}
-
-type ThreadPanelPullRequestAction = "resolve" | "ready" | "fix" | "merge";
-
-export function resolveThreadPanelPullRequestAction(
-  detail: (PullRequestActionSubject & Pick<PullRequestDetail, "checks">) | null,
-): ThreadPanelPullRequestAction | null {
-  if (detail === null || detail.state !== "open") return null;
-  if (isPullRequestConflicting(detail)) return "resolve";
-  if (detail.isDraft) {
-    return canPerformPullRequestAction(detail, "ready") ? "ready" : null;
-  }
-  const checks = classifyPullRequestChecks(detail.checks);
-  if (checks === "failing") return "fix";
-  if (checks === "pending") return null;
-  return canPerformPullRequestAction(detail, "merge") ? "merge" : null;
 }
 
 // One saved order for the Summary comments and the Timeline, kept across pull requests.

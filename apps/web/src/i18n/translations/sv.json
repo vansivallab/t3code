@@ -314,6 +314,8 @@
   "643f82a656804ba7": [["count", "plural", { "one": ["Försökte förbereda ", ["count"], " uppladdning av bilaga"], "other": ["Försökte förbereda ", ["count"], " uppladdningar av bilagor"] }]],
   "c6287747d6866166": [["count", "plural", { "one": ["Kastade ", ["count"], " väntande bilaga"], "other": ["Kastade ", ["count"], " väntande bilagor"] }]],
   "4d039d9988e03605": [["count", "plural", { "one": ["Försökte kasta ", ["count"], " väntande bilaga"], "other": ["Försökte kasta ", ["count"], " väntande bilagor"] }]],
+  "e60e674b29d6bd5f": [["count", "plural", { "one": ["Ändringar i ", ["count"], " fil slängda"], "other": ["Ändringar i ", ["count"], " filer slängda"] }]],
+  "b5cfdce4bd262566": [["count", "plural", { "one": ["Försökte slänga ändringar i ", ["count"], " fil"], "other": ["Försökte slänga ändringar i ", ["count"], " filer"] }]],
   "d5bd9f385954e282": [["count", "plural", { "one": ["Bevakar ", ["count"], " pull request"], "other": ["Bevakar ", ["count"], " pull requests"] }]],
   "48a25443db00cfd3": [["count", "plural", { "one": ["Försökte bevaka ", ["count"], " pull request"], "other": ["Försökte bevaka ", ["count"], " pull requests"] }]],
   "ad84e1d9c7551773": [["count", "plural", { "one": ["Slutade bevaka ", ["count"], " pull request"], "other": ["Slutade bevaka ", ["count"], " pull requests"] }]],
@@ -1996,6 +1998,9 @@
   "189a7d2fecc4dc90": [
     ["status", "select", { "completed": "Kastade en väntande bilaga", "declined": "Avböjde att kasta en väntande bilaga", "failed": "Kunde inte kasta en väntande bilaga", "inProgress": "Kastar en väntande bilaga", "other": "Kastar en väntande bilaga", "stopped": "Slutade kasta en väntande bilaga" }]
   ],
+  "23ba48d7432cbac1": [
+    ["status", "select", { "completed": "Slängde ändringarna i en fil", "declined": "Avböjde att slänga ändringarna i en fil", "failed": "Kunde inte slänga ändringarna i en fil", "inProgress": "Slänger ändringarna i en fil", "other": "Slänger ändringarna i en fil", "stopped": "Slutade slänga ändringarna i en fil" }]
+  ],
   "a2c00b05962feb5d": [["status", "select", { "completed": "Skickade bilagor", "declined": "Avböjde att skicka bilagor", "failed": "Kunde inte skicka bilagor", "inProgress": "Skickar bilagor", "other": "Skickar bilagor", "stopped": "Slutade skicka bilagor" }]],
   "e94470fd5a59f0d7": [
     ["status", "select", { "completed": "Förhandsvisade en HTML-sida", "declined": "Avböjde att förhandsvisa en HTML-sida", "failed": "Kunde inte förhandsvisa en HTML-sida", "inProgress": "Förhandsvisar en HTML-sida", "other": "Förhandsvisar en HTML-sida", "stopped": "Slutade förhandsvisa en HTML-sida" }]
@@ -2239,6 +2244,7 @@
   "69cb2e4ce24a942c": "Klona ett repo",
   "fa4dbbe16a2692d1": "Förbered en uppladdning av bilaga",
   "3b27f87b265de32a": "Kasta en väntande bilaga",
+  "6c0922ac61cc8685": "Släng ändringarna i en fil",
   "465f0a0a3fb6f95c": "Skicka bilagor",
   "80aef62df7099103": "Förhandsvisa en HTML-sida",
   "adc1435d48c7bf60": "Rendera en HTML-sida",

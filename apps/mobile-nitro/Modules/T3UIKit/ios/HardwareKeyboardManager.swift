@@ -65,6 +65,8 @@ public final class T3HardwareKeyboardManager {
     add("toggleSidebar", "\\", .command, "Toggle Sidebar")
     add("toggleInspector", "i", [.command, .alternate], "Toggle Inspector")
     add("cycleHost", "h", [.command, .shift], "Next Machine")
+    add("editUndo", "z", .command, "Undo")
+    add("editRedo", "z", [.command, .shift], "Redo")
     for index in 1...9 {
       add("thread.jump.\(index)", String(index), .command, "Go to Thread \(index)")
     }
@@ -82,6 +84,10 @@ public final class T3HardwareKeyboardManager {
       let input = activeFirstResponder() as? UITextInput,
       input.markedTextRange != nil
     {
+      return false
+    }
+    // A focused field keeps its own undo history.
+    if id == "editUndo" || id == "editRedo", activeFirstResponder() is UITextInput {
       return false
     }
     return true

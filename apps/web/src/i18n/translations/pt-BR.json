@@ -320,6 +320,8 @@
   "643f82a656804ba7": [["count", "plural", { "one": ["Tentou preparar o envio de ", ["count"], " anexo"], "other": ["Tentou preparar o envio de ", ["count"], " anexos"] }]],
   "c6287747d6866166": [["count", "plural", { "one": ["Descartou ", ["count"], " anexo pendente"], "other": ["Descartou ", ["count"], " anexos pendentes"] }]],
   "4d039d9988e03605": [["count", "plural", { "one": ["Tentou descartar ", ["count"], " anexo pendente"], "other": ["Tentou descartar ", ["count"], " anexos pendentes"] }]],
+  "e60e674b29d6bd5f": [["count", "plural", { "one": ["Alterações descartadas em ", ["count"], " arquivo"], "other": ["Alterações descartadas em ", ["count"], " arquivos"] }]],
+  "b5cfdce4bd262566": [["count", "plural", { "one": ["Tentou descartar alterações em ", ["count"], " arquivo"], "other": ["Tentou descartar alterações em ", ["count"], " arquivos"] }]],
   "d5bd9f385954e282": [["count", "plural", { "one": ["Acompanhando ", ["count"], " pull request"], "other": ["Acompanhando ", ["count"], " pull requests"] }]],
   "48a25443db00cfd3": [["count", "plural", { "one": ["Tentou acompanhar ", ["count"], " pull request"], "other": ["Tentou acompanhar ", ["count"], " pull requests"] }]],
   "ad84e1d9c7551773": [["count", "plural", { "one": ["Parou de acompanhar ", ["count"], " pull request"], "other": ["Parou de acompanhar ", ["count"], " pull requests"] }]],
@@ -2184,6 +2186,20 @@
   "189a7d2fecc4dc90": [
     ["status", "select", { "completed": "Descartou um anexo pendente", "declined": "Recusou-se a descartar um anexo pendente", "failed": "Falha ao descartar um anexo pendente", "inProgress": "Descartando um anexo pendente", "other": "Descartando um anexo pendente", "stopped": "Parou de descartar um anexo pendente" }]
   ],
+  "23ba48d7432cbac1": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Alterações de um arquivo descartadas",
+        "declined": "Recusou descartar as alterações de um arquivo",
+        "failed": "Não foi possível descartar as alterações de um arquivo",
+        "inProgress": "Descartando as alterações de um arquivo",
+        "other": "Descartando as alterações de um arquivo",
+        "stopped": "Parou de descartar as alterações de um arquivo"
+      }
+    ]
+  ],
   "a2c00b05962feb5d": [["status", "select", { "completed": "Enviou anexos", "declined": "Recusou-se a enviar anexos", "failed": "Falha ao enviar anexos", "inProgress": "Enviando anexos", "other": "Enviando anexos", "stopped": "Parou de enviar anexos" }]],
   "e94470fd5a59f0d7": [
     [
@@ -2433,6 +2449,7 @@
   "69cb2e4ce24a942c": "Clonar um repositório",
   "fa4dbbe16a2692d1": "Preparar o envio de um anexo",
   "3b27f87b265de32a": "Descartar um anexo pendente",
+  "6c0922ac61cc8685": "Descartar as alterações de um arquivo",
   "465f0a0a3fb6f95c": "Enviar anexos",
   "80aef62df7099103": "Pré-visualizar uma página HTML",
   "adc1435d48c7bf60": "Renderizar uma página HTML",

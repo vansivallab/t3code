@@ -39,12 +39,15 @@ interface FileActions {
   readonly toggleViewed: (fileId: string) => void;
   /** Null when this diff's files cannot be discarded here. */
   readonly discard: () => ((fileId: string) => void) | null;
+  /** Opens the file's editor; null when it can't be edited here. */
+  readonly edit: (fileId: string) => (() => void) | null;
 }
 
 const FileActionsContext = createContext<FileActions>({
   select: () => {},
   toggleViewed: () => {},
   discard: () => null,
+  edit: () => null,
 });
 
 function ChangedFileRow(props: Rows["file"]) {
@@ -57,6 +60,9 @@ function ChangedFileRow(props: Rows["file"]) {
     props.viewed
       ? { id: "unview", title: m(msg("Mark as not viewed")), systemImage: "circle" }
       : { id: "view", title: m(msg("Mark as viewed")), systemImage: "checkmark.circle" },
+    ...(actions.edit(file.id) === null
+      ? []
+      : [{ id: "edit", title: m(msg("Edit file")), systemImage: "pencil" }]),
     ...(actions.discard() === null
       ? []
       : [
@@ -75,6 +81,7 @@ function ChangedFileRow(props: Rows["file"]) {
       items={menu}
       onSelect={(id) => {
         if (id === "discard") actions.discard()?.(file.id);
+        else if (id === "edit") actions.edit(file.id)?.();
         else actions.toggleViewed(file.id);
       }}
     >
@@ -128,8 +135,8 @@ const renderers: ListRenderers<Rows> = {
 
 /**
  * Changed-files list shown in the native 3rd Inspector column beside ThreadReviewScreen. Tapping a
- * row expands and scrolls directly to that file in the diff; a long press marks it viewed or
- * discards its changes.
+ * row expands and scrolls directly to that file in the diff; a long press marks it viewed, opens
+ * it in the editor or discards its changes.
  */
 export function ChangedFilesInspectorPane(props: {
   readonly files: ReadonlyArray<ChangedInspectorFile>;
@@ -138,6 +145,7 @@ export function ChangedFilesInspectorPane(props: {
   readonly onSelectFile: (fileId: string) => void;
   readonly onToggleViewedFile: (fileId: string) => void;
   readonly onDiscardFile: ((fileId: string) => void) | null;
+  readonly editFile: (fileId: string) => (() => void) | null;
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -152,6 +160,7 @@ export function ChangedFilesInspectorPane(props: {
     select: (fileId) => latest.current.onSelectFile(fileId),
     toggleViewed: (fileId) => latest.current.onToggleViewedFile(fileId),
     discard: () => latest.current.onDiscardFile,
+    edit: (fileId) => latest.current.editFile(fileId),
   }));
   const [rows] = useState(
     () =>

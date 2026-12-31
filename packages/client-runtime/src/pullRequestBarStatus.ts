@@ -4,6 +4,11 @@ import type {
   PullRequestDetail,
 } from "@t3tools/contracts/pullRequest";
 
+import {
+  canPerformPullRequestAction,
+  type PullRequestActionSubject,
+} from "./pullRequestActions.ts";
+
 export function isPullRequestConflicting(
   detail: Pick<PullRequestDetail, "state" | "mergeability"> | null,
 ): boolean {
@@ -23,6 +28,23 @@ export function classifyPullRequestChecks(
     return "pending";
   }
   return "passing";
+}
+
+export type ThreadPanelPullRequestAction = "resolve" | "ready" | "fix" | "merge";
+
+/** The one next step a thread's pull request offers: fix conflicts or CI, mark ready, or merge. */
+export function resolveThreadPanelPullRequestAction(
+  detail: (PullRequestActionSubject & Pick<PullRequestDetail, "checks">) | null,
+): ThreadPanelPullRequestAction | null {
+  if (detail === null || detail.state !== "open") return null;
+  if (isPullRequestConflicting(detail)) return "resolve";
+  if (detail.isDraft) {
+    return canPerformPullRequestAction(detail, "ready") ? "ready" : null;
+  }
+  const checks = classifyPullRequestChecks(detail.checks);
+  if (checks === "failing") return "fix";
+  if (checks === "pending") return null;
+  return canPerformPullRequestAction(detail, "merge") ? "merge" : null;
 }
 
 export type ThreadPullRequestBarStatus =

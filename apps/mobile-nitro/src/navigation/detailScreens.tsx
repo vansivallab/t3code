@@ -33,6 +33,7 @@ import { PullRequestLabelsScreen } from "../features/pull-requests/PullRequestLa
 import { PullRequestReviewersScreen } from "../features/pull-requests/PullRequestReviewersScreen.tsx";
 import { PullRequestReviewScreen } from "../features/pull-requests/PullRequestReviewScreen.tsx";
 import { PullRequestScreen } from "../features/pull-requests/PullRequestScreen.tsx";
+import { DiffFileEditScreen } from "../features/review/DiffFileEditScreen.tsx";
 import { ReviewCommentScreen } from "../features/review/ReviewCommentScreen.tsx";
 import { ThreadReviewScreen } from "../features/review/ThreadReviewScreen.tsx";
 import { TerminalOutputScreen } from "../features/terminal/TerminalOutputScreen.tsx";
@@ -62,6 +63,7 @@ import { sideSafe } from "../ui/sideSafe.tsx";
 
 const SideSafePullRequestDiff = sideSafe(PullRequestDiffScreen);
 const SideSafeThreadReview = sideSafe(ThreadReviewScreen);
+const SideSafeDiffFileEdit = sideSafe(DiffFileEditScreen);
 function StandaloneWorkflowsScreen() {
   return <WorkflowsScreen standalone />;
 }
@@ -224,6 +226,11 @@ export function detailScreens(m: MessageResolver) {
         name="ThreadReviewComment"
         component={ReviewCommentScreen}
         options={{ title: m(msg("Add comment")) }}
+      />
+      <DetailStack.Screen
+        name="ThreadReviewEdit"
+        component={SideSafeDiffFileEdit}
+        options={{ title: m(msg("Edit file")) }}
       />
       <DetailStack.Screen
         name="ThreadFiles"

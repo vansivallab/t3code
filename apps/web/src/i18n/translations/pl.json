@@ -402,6 +402,8 @@
   "4d039d9988e03605": [
     ["count", "plural", { "few": ["Próbowano odrzucić ", ["count"], " oczekujące załączniki"], "many": ["Próbowano odrzucić ", ["count"], " oczekujących załączników"], "one": ["Próbowano odrzucić ", ["count"], " oczekujący załącznik"], "other": ["Próbowano odrzucić ", ["count"], " oczekujących załączników"] }]
   ],
+  "e60e674b29d6bd5f": [["count", "plural", { "one": ["Odrzucono zmiany w ", ["count"], " pliku"], "few": ["Odrzucono zmiany w ", ["count"], " plikach"], "many": ["Odrzucono zmiany w ", ["count"], " plikach"], "other": ["Odrzucono zmiany w ", ["count"], " pliku"] }]],
+  "b5cfdce4bd262566": [["count", "plural", { "one": ["Próbowano odrzucić zmiany w ", ["count"], " pliku"], "few": ["Próbowano odrzucić zmiany w ", ["count"], " plikach"], "many": ["Próbowano odrzucić zmiany w ", ["count"], " plikach"], "other": ["Próbowano odrzucić zmiany w ", ["count"], " pliku"] }]],
   "d5bd9f385954e282": [["count", "plural", { "few": ["Obserwowano ", ["count"], " pull requesty"], "many": ["Obserwowano ", ["count"], " pull requestów"], "one": ["Obserwowano ", ["count"], " pull request"], "other": ["Obserwowano ", ["count"], " pull requestów"] }]],
   "48a25443db00cfd3": [["count", "plural", { "few": ["Próbowano obserwować ", ["count"], " pull requesty"], "many": ["Próbowano obserwować ", ["count"], " pull requestów"], "one": ["Próbowano obserwować ", ["count"], " pull request"], "other": ["Próbowano obserwować ", ["count"], " pull requestów"] }]],
   "ad84e1d9c7551773": [["count", "plural", { "few": ["Zakończono obserwację ", ["count"], " pull requestów"], "many": ["Zakończono obserwację ", ["count"], " pull requestów"], "one": ["Zakończono obserwację ", ["count"], " pull requesta"], "other": ["Zakończono obserwację ", ["count"], " pull requestów"] }]],
@@ -2634,6 +2636,7 @@
       }
     ]
   ],
+  "23ba48d7432cbac1": [["status", "select", { "completed": "Odrzucono zmiany w pliku", "declined": "Odmówiono odrzucenia zmian w pliku", "failed": "Nie udało się odrzucić zmian w pliku", "inProgress": "Odrzucanie zmian w pliku", "other": "Odrzucanie zmian w pliku", "stopped": "Przerwano odrzucanie zmian w pliku" }]],
   "a2c00b05962feb5d": [["status", "select", { "completed": "Wysłano załączniki", "declined": "Odrzucono wysyłanie załączników", "failed": "Nie udało się wysłać załączników", "inProgress": "Wysyłanie załączników", "other": "Wysyłanie załączników", "stopped": "Zatrzymano wysyłanie załączników" }]],
   "e94470fd5a59f0d7": [["status", "select", { "completed": "Wyświetlono podgląd strony HTML", "declined": "Odrzucono podgląd strony HTML", "failed": "Nie udało się wyświetlić podglądu strony HTML", "inProgress": "Podgląd strony HTML", "other": "Podgląd strony HTML", "stopped": "Zatrzymano podgląd strony HTML" }]],
   "2a97245638df3df5": [
@@ -2877,6 +2880,7 @@
   "69cb2e4ce24a942c": "Sklonuj repozytorium",
   "fa4dbbe16a2692d1": "Przygotuj przesyłanie załącznika",
   "3b27f87b265de32a": "Odrzuć oczekujący załącznik",
+  "6c0922ac61cc8685": "Odrzuć zmiany w pliku",
   "465f0a0a3fb6f95c": "Wyślij załączniki",
   "80aef62df7099103": "Wyświetl podgląd strony HTML",
   "adc1435d48c7bf60": "Wyrenderuj stronę HTML",

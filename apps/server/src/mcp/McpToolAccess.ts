@@ -255,14 +255,33 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
     () => writingCaller,
   );
 
+const fullAccessTo = (caller: Caller, what: string) =>
+  assertFullAccessNamingLink(
+    caller,
+    `Only a full-access/default caller can ${what}. This caller is limited to ${caller.limits.runtimeMode}/${caller.limits.interactionMode}.`,
+    what,
+  );
+
 export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
   handle: (params: P) => Effect.Effect<A, E, R>,
-) =>
-  declare(
+  options?: {
+    /**
+     * Also needs a full-access/default caller, for writes no agent sandbox sees, such as
+     * discarding a checkout's files. Names the action in a refusal, after "can".
+     */
+    readonly fullAccessTo?: string;
+  },
+) => {
+  const what = options?.fullAccessTo;
+  const check =
+    what === undefined
+      ? writingCaller
+      : writingCaller.pipe(Effect.tap((caller) => fullAccessTo(caller, what)));
+  return declare(
     (params: P) =>
       Effect.gen(function* () {
-        const caller = yield* writingCaller;
+        const caller = yield* check;
         for (const threadId of threads(params)) {
           if (threadId === undefined || threadId === caller.scope.thread?.threadId) continue;
           const target = yield* caller.threads
@@ -286,8 +305,9 @@ export const writesThreads = <P, A, E, R>(
           ),
         );
       }),
-    () => writingCaller,
+    () => check,
   );
+};
 
 const escalationDenied = (refusal: DispatchModeRefusal) =>
   new OrchestratorMcpFailure({

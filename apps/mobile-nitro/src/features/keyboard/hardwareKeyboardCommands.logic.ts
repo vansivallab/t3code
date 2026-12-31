@@ -22,6 +22,9 @@ export type HardwareKeyboardCommand =
   | "toggleSidebar"
   | "toggleInspector"
   | "cycleHost"
+  // Steps a review's file edits; native capture leaves the keys to a focused text field.
+  | "editUndo"
+  | "editRedo"
   // Native key capture reports the jump modifier held alone, and let go.
   | "threadJumpHold"
   | "threadJumpRelease";

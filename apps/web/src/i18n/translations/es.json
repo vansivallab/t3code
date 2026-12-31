@@ -320,6 +320,8 @@
   "643f82a656804ba7": [["count", "plural", { "one": ["Intentó preparar ", ["count"], " subida de adjunto"], "other": ["Intentó preparar ", ["count"], " subidas de adjuntos"] }]],
   "c6287747d6866166": [["count", "plural", { "one": ["Descartó ", ["count"], " adjunto pendiente"], "other": ["Descartó ", ["count"], " adjuntos pendientes"] }]],
   "4d039d9988e03605": [["count", "plural", { "one": ["Intentó descartar ", ["count"], " adjunto pendiente"], "other": ["Intentó descartar ", ["count"], " adjuntos pendientes"] }]],
+  "e60e674b29d6bd5f": [["count", "plural", { "one": ["Cambios descartados en ", ["count"], " archivo"], "other": ["Cambios descartados en ", ["count"], " archivos"] }]],
+  "b5cfdce4bd262566": [["count", "plural", { "one": ["Se intentó descartar cambios en ", ["count"], " archivo"], "other": ["Se intentó descartar cambios en ", ["count"], " archivos"] }]],
   "d5bd9f385954e282": [["count", "plural", { "one": ["Siguiendo ", ["count"], " pull request"], "other": ["Siguiendo ", ["count"], " pull requests"] }]],
   "48a25443db00cfd3": [["count", "plural", { "one": ["Intentó seguir ", ["count"], " pull request"], "other": ["Intentó seguir ", ["count"], " pull requests"] }]],
   "ad84e1d9c7551773": [["count", "plural", { "one": ["Se dejó de seguir ", ["count"], " pull request"], "other": ["Se dejaron de seguir ", ["count"], " pull requests"] }]],
@@ -2220,6 +2222,20 @@
       { "completed": "Descartó un adjunto pendiente", "declined": "Se rechazó descartar un adjunto pendiente", "failed": "No se pudo descartar un adjunto pendiente", "inProgress": "Descartando un adjunto pendiente", "other": "Descartando un adjunto pendiente", "stopped": "Se dejó de descartar un adjunto pendiente" }
     ]
   ],
+  "23ba48d7432cbac1": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Cambios de un archivo descartados",
+        "declined": "Se rechazó descartar los cambios de un archivo",
+        "failed": "No se pudieron descartar los cambios de un archivo",
+        "inProgress": "Descartando los cambios de un archivo",
+        "other": "Descartando los cambios de un archivo",
+        "stopped": "Se detuvo el descarte de los cambios de un archivo"
+      }
+    ]
+  ],
   "a2c00b05962feb5d": [["status", "select", { "completed": "Envió adjuntos", "declined": "Se rechazó enviar adjuntos", "failed": "No se pudo enviar adjuntos", "inProgress": "Enviando adjuntos", "other": "Enviando adjuntos", "stopped": "Se dejó de enviar adjuntos" }]],
   "e94470fd5a59f0d7": [
     [
@@ -2469,6 +2485,7 @@
   "69cb2e4ce24a942c": "Clonar un repositorio",
   "fa4dbbe16a2692d1": "Preparar la subida de un adjunto",
   "3b27f87b265de32a": "Descartar un adjunto pendiente",
+  "6c0922ac61cc8685": "Descartar los cambios de un archivo",
   "465f0a0a3fb6f95c": "Enviar adjuntos",
   "80aef62df7099103": "Previsualizar una página HTML",
   "adc1435d48c7bf60": "Renderizar una página HTML",

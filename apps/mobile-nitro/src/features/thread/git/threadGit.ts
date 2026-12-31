@@ -448,12 +448,11 @@ export function termKind(status: VcsStatusResult | null): TermKind {
   return singular === "merge request" ? "mr" : singular === "change request" ? "cr" : "pr";
 }
 
-/** Opens a change request in its PR screen when a project here reads it, else in Safari. */
-export function openThreadPullRequest(
-  navigation: Navigation,
+/** The PR screen's route for a change request a project here reads, or null when none does. */
+export function threadPullRequestRoute(
   target: Pick<ThreadGitTarget, "environmentId" | "projectId">,
   url: string,
-) {
+): DetailRoutes["PullRequest"] | null {
   const projects = appAtomRegistry.get(environmentProjects.projectsAtom);
   const link = resolveChangeRequestLinkTarget({
     url,
@@ -464,18 +463,26 @@ export function openThreadPullRequest(
     projectId: target.projectId as never,
     lendHostProject: true,
   });
-  if (link === null) {
-    openUrl(url);
-    return;
-  }
-  navigation.push("PullRequest", {
+  if (link === null) return null;
+  return {
     environmentId: target.environmentId,
     projectId: link.project.id,
     repository: link.repository,
     number: link.number,
     title: `#${link.number}`,
     ...(link.host === undefined ? {} : { host: link.host }),
-  });
+  };
+}
+
+/** Opens a change request in its PR screen when a project here reads it, else in Safari. */
+export function openThreadPullRequest(
+  navigation: Navigation,
+  target: Pick<ThreadGitTarget, "environmentId" | "projectId">,
+  url: string,
+) {
+  const route = threadPullRequestRoute(target, url);
+  if (route === null) openUrl(url);
+  else navigation.push("PullRequest", route);
 }
 
 export function openExistingPullRequest(

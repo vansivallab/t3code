@@ -10,10 +10,11 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { orderReviewFilesViewedLast } from "@t3tools/client-runtime/review-viewed-files";
 import { LegendList } from "@legendapp/list/react-native";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import {
+  getReviewFilePreviewState,
   getReviewSectionIdForCheckpoint,
   type ReviewParsedDiff,
   type ReviewSectionItem,
@@ -92,6 +93,12 @@ import { buildReviewSectionMenu } from "./review-section-menu";
 import { reportShowcaseSceneRendered } from "../showcase/showcaseRenderSignal";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { useHideTestFilesPreference } from "../pull-requests/usePullRequestFileFilter";
+import { projectEnvironment } from "../../state/projects";
+import { ReviewPullRequestBar, useReviewPullRequest } from "./ReviewPullRequestBar";
+import { reviewEditScope, useReviewEditHistory, useReviewFileWrites } from "./reviewEditTimeline";
+import { useEnvironmentQuery } from "../../state/query";
+import { vcsEnvironment } from "../../state/vcs";
+import { useReviewFileEdits, type ReviewEditTarget } from "./useReviewFileEdits";
 
 function ReviewHeader(
   props: Parameters<typeof useReviewHeaderPresentation>[0] & {
@@ -103,6 +110,11 @@ function ReviewHeader(
     readonly fileFilter: ReturnType<typeof useHideTestFilesPreference>;
     readonly onSelectSection: (sectionId: string) => void;
     readonly onReturnToThread: () => void;
+    readonly editHistory: {
+      readonly canUndo: boolean;
+      readonly canRedo: boolean;
+      readonly onStep: (direction: "undo" | "redo") => void;
+    } | null;
   },
 ) {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
@@ -127,20 +139,37 @@ function ReviewHeader(
       onBack={props.onReturnToThread}
       hideBottomBorder
       backInSplitView={{ accessibilityLabel: gt`Back to chat`, icon: "chevron.left" }}
-      actions={
-        props.showChangedFilesToggle
+      actions={[
+        // Edits in this diff step back and forth across its files, as on web.
+        ...(props.editHistory && (props.editHistory.canUndo || props.editHistory.canRedo)
+          ? [
+              {
+                accessibilityLabel: gt`Undo`,
+                icon: "arrow.uturn.backward" as const,
+                disabled: !props.editHistory.canUndo,
+                onPress: () => props.editHistory?.onStep("undo"),
+              },
+              {
+                accessibilityLabel: gt`Redo`,
+                icon: "arrow.uturn.forward" as const,
+                disabled: !props.editHistory.canRedo,
+                onPress: () => props.editHistory?.onStep("redo"),
+              },
+            ]
+          : []),
+        ...(props.showChangedFilesToggle
           ? [
               {
                 accessibilityLabel: changedFilesColumnVisible
                   ? gt`Hide changed files`
                   : gt`Show changed files`,
-                icon: "sidebar.right",
+                icon: "sidebar.right" as const,
                 selected: changedFilesColumnVisible,
                 onPress: toggleAuxiliaryPane,
               },
             ]
-          : undefined
-      }
+          : []),
+      ]}
       menus={[
         ...(presentation.gitMenu ? [presentation.gitMenu] : []),
         ...(props.showSectionToolbar
@@ -383,12 +412,14 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
   readonly selected: boolean;
   readonly viewed: boolean;
   readonly canDiscard: boolean;
+  readonly canEdit: boolean;
   readonly onSelectFile: (fileId: string | null) => void;
   readonly onToggleViewed: (fileId: string) => void;
   readonly onDiscard: (fileId: string) => void;
+  readonly onEdit: (fileId: string) => void;
 }) {
   const gt = useGT();
-  const { file, selected, viewed, onSelectFile, onToggleViewed, onDiscard } = props;
+  const { file, selected, viewed, onSelectFile, onToggleViewed, onDiscard, onEdit } = props;
   const handlePress = () => {
     onSelectFile(selected ? null : file.id);
   };
@@ -404,6 +435,9 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
           title: viewed ? gt`Mark as not viewed` : gt`Mark as viewed`,
           image: viewed ? "circle" : "checkmark.circle",
         },
+        ...(props.canEdit
+          ? [{ id: "edit", title: gt`Edit file`, image: "square.and.pencil" }]
+          : []),
         ...(props.canDiscard
           ? [
               {
@@ -417,6 +451,7 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
       ]}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "viewed") toggleViewed();
+        else if (nativeEvent.event === "edit") onEdit(file.id);
         else if (nativeEvent.event === "discard") onDiscard(file.id);
       }}
     >
@@ -448,6 +483,21 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
               </View>
             ) : null}
           </View>
+          {props.canEdit ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Edit file`}
+              hitSlop={10}
+              onPress={() => onEdit(file.id)}
+            >
+              <SymbolView
+                name="square.and.pencil"
+                size={17}
+                tintColorClassName="accent-icon-muted"
+                type="monochrome"
+              />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="checkbox"
             accessibilityLabel={gt`Viewed`}
@@ -478,9 +528,11 @@ interface ReviewFileNavigatorProps {
   readonly viewedFileIds: ReadonlyArray<string>;
   readonly viewedCount: number;
   readonly canDiscard: boolean;
+  readonly editableFileIds: ReadonlySet<string>;
   readonly onSelectFile: (fileId: string | null) => void;
   readonly onToggleViewed: (fileId: string) => void;
   readonly onDiscard: (fileId: string) => void;
+  readonly onEdit: (fileId: string) => void;
   readonly ref?: Ref<ReviewFileNavigatorHandle>;
 }
 
@@ -490,9 +542,11 @@ function ReviewFileNavigator({
   viewedFileIds,
   viewedCount,
   canDiscard,
+  editableFileIds,
   onSelectFile,
   onToggleViewed,
   onDiscard,
+  onEdit,
   ref,
 }: ReviewFileNavigatorProps) {
   const [fileSelection, setFileSelection] = useState<{
@@ -531,6 +585,11 @@ function ReviewFileNavigator({
     onSelectFile(fileId);
     closeInspectorSheet?.();
   };
+  // A route opened from the inspector sheet waits for the sheet to go.
+  const handleEdit = (fileId: string) => {
+    if (closeInspectorSheet) closeInspectorSheet(() => onEdit(fileId));
+    else onEdit(fileId);
+  };
   const gt = useGT();
   const viewedFileIdSet = new Set(viewedFileIds);
 
@@ -540,9 +599,11 @@ function ReviewFileNavigator({
       selected={selectedFileId === item.id}
       viewed={viewedFileIdSet.has(item.id)}
       canDiscard={canDiscard}
+      canEdit={editableFileIds.has(item.id)}
       onSelectFile={handleSelectFile}
       onToggleViewed={onToggleViewed}
       onDiscard={onDiscard}
+      onEdit={handleEdit}
     />
   );
 
@@ -558,7 +619,7 @@ function ReviewFileNavigator({
           renderScrollComponent={NativeScrollView}
           data={files}
           // Rows keep their callback until extraData changes; it reads collapsed files.
-          extraData={[selectedFileId, handleSelectFile, viewedFileIds, canDiscard]}
+          extraData={[selectedFileId, handleSelectFile, viewedFileIds, canDiscard, editableFileIds]}
           keyExtractor={(file) => file.id}
           estimatedItemSize={64}
           recycleItems
@@ -770,6 +831,82 @@ export function ReviewSheet(props: ReviewSheetProps) {
       },
     });
   };
+  const canWriteFiles = useAtomValue(projectEnvironment.writeFile.permissionAtom(environmentId));
+  const editStatus = useEnvironmentQuery(
+    canWriteFiles && selectedThreadCwd !== null
+      ? vcsEnvironment.status({ environmentId, input: { cwd: selectedThreadCwd } })
+      : null,
+  ).data;
+  // The same diffs Discard offers: their new side is the working tree, so a save changes them.
+  const editTarget: ReviewEditTarget | null =
+    canWriteFiles &&
+    selectedThreadCwd !== null &&
+    reviewCache.threadKey !== null &&
+    selectedSection?.source !== undefined &&
+    discardSource !== null
+      ? {
+          environmentId,
+          cwd: selectedThreadCwd,
+          sourceKind: discardSource.sourceKind,
+          baseRef: selectedSection.source.baseRef,
+          headRef: selectedSection.source.headRef,
+          repositoryRoot: editStatus?.workingTree.rootPath,
+          scope: reviewEditScope({
+            threadKey: reviewCache.threadKey,
+            sectionId: selectedSection.id,
+            cwd: selectedThreadCwd,
+          }),
+        }
+      : null;
+  const canEditFiles = editTarget !== null;
+  // Deleted files have nothing to edit, and binary files are not text to type in.
+  const editableFileIds = useMemo(
+    () =>
+      new Set(
+        canEditFiles
+          ? reviewFiles
+              .filter((file) => {
+                if (file.changeType === "deleted") return false;
+                const preview = getReviewFilePreviewState(file, m);
+                return preview.kind !== "suppressed" || preview.reason !== "non-text";
+              })
+              .map((file) => file.id)
+          : [],
+      ),
+    [canEditFiles, reviewFiles, m],
+  );
+  const fileEdits = useReviewFileEdits(editTarget);
+  const editHistory = useReviewEditHistory(editTarget?.scope ?? null);
+  const handleEditFile = (fileId: string) => {
+    const file = reviewFiles.find((candidate) => candidate.id === fileId);
+    if (!file || editTarget === null || selectedSection === null) return;
+    navigation.navigate("ThreadReviewFileEdit", {
+      environmentId,
+      threadId,
+      sectionId: selectedSection.id,
+      cwd: editTarget.cwd,
+      path: file.path,
+      sourceKind: editTarget.sourceKind,
+      baseRef: editTarget.baseRef,
+      headRef: editTarget.headRef,
+      ...(editTarget.repositoryRoot === undefined
+        ? {}
+        : { repositoryRoot: editTarget.repositoryRoot }),
+    });
+  };
+  // Saves from the editor, or Undo and Redo here, change files on disk; the diff follows them.
+  const reviewFileWrites = useReviewFileWrites();
+  const refreshedFileWritesRef = useRef(reviewFileWrites);
+  useFocusEffect(() => {
+    if (refreshedFileWritesRef.current === reviewFileWrites) return;
+    refreshedFileWritesRef.current = reviewFileWrites;
+    void refreshSelectedSection();
+  });
+  const reviewPullRequest = useReviewPullRequest({
+    environmentId,
+    threadId,
+    cwd: selectedThreadCwd,
+  });
   const [quotedToastCount, setQuotedToastCount] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- auto-dismisses the quote confirmation toast after a short delay
   useEffect(() => {
@@ -858,9 +995,11 @@ export function ReviewSheet(props: ReviewSheetProps) {
       viewedFileIds={viewedFileIds}
       viewedCount={viewedCount}
       canDiscard={discardCwd !== null}
+      editableFileIds={editableFileIds}
       onSelectFile={(fileId) => void handleSelectFile(fileId)}
       onToggleViewed={toggleViewedFile}
       onDiscard={handleDiscardFile}
+      onEdit={handleEditFile}
     />
   );
 
@@ -925,6 +1064,17 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const allFilesHidden = reviewFiles.length === 0 && fileFilter.hiddenCount > 0;
   const listHeader = (() => {
     const children: ReactElement[] = [];
+
+    if (reviewPullRequest !== null) {
+      children.push(
+        <ReviewPullRequestBar
+          key="review-pull-request"
+          environmentId={environmentId}
+          threadId={threadId}
+          pullRequest={reviewPullRequest}
+        />,
+      );
+    }
 
     if (error) {
       children.push(
@@ -1018,6 +1168,14 @@ export function ReviewSheet(props: ReviewSheetProps) {
         onRefresh={handlePullToRefresh}
         onSelectSection={selectSection}
         onReturnToThread={handleReturnToThread}
+        editHistory={
+          editTarget === null
+            ? null
+            : {
+                ...editHistory,
+                onStep: (direction) => void fileEdits.step(direction),
+              }
+        }
       />
 
       <ScreenContent>
