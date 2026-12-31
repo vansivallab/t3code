@@ -75,6 +75,7 @@ import {
   workingTreeStatusRevision,
 } from "@t3tools/client-runtime/state/revisionedQuery";
 import { cn, isMacPlatform } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { textDirection } from "~/textDirection";
 import {
   type DiffPanelSelection,
@@ -88,8 +89,9 @@ import {
 } from "../diffPanelStore";
 import {
   readLocalStorageValue,
+  removeLocalStorageItem,
+  setLocalStorageItem,
   useLocalStorage,
-  writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
 import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
@@ -368,8 +370,40 @@ interface DiffFileEdit {
 
 const ignoreSavePending = () => {};
 
-function isDiffFileEditable(fileKey: string): boolean {
-  for (const host of document.querySelectorAll("diffs-container")) {
+const EDIT_TIMELINE_KEY_PREFIX = "t3code:diff-edit-timeline:v1:";
+
+/**
+ * When storage is full, other diffs' histories make room first. If this one still does not fit it
+ * is removed, so a reload never restores an older history than the one being used.
+ */
+function storeEditTimeline(key: string, value: DiffEditTimeline) {
+  const store = () => setLocalStorageItem(key, value, DiffEditTimeline);
+  try {
+    store();
+    return;
+  } catch {
+    // Retried below once space is made.
+  }
+  try {
+    const others: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const other = localStorage.key(index);
+      if (other?.startsWith(EDIT_TIMELINE_KEY_PREFIX) && other !== key) others.push(other);
+    }
+    for (const other of others) removeLocalStorageItem(other);
+    store();
+  } catch (error) {
+    console.error("[DiffPanel] Could not store the edit timeline.", error);
+    try {
+      removeLocalStorageItem(key);
+    } catch {
+      // Storage refuses all access; there is nothing stale left to clear.
+    }
+  }
+}
+
+function isDiffFileEditable(ownerDocument: Document, fileKey: string): boolean {
+  for (const host of ownerDocument.querySelectorAll("diffs-container")) {
     if (
       host.querySelector("[data-diff-file-key]")?.getAttribute("data-diff-file-key") === fileKey
     ) {
@@ -448,6 +482,7 @@ export default function DiffPanel({
 }: DiffPanelProps) {
   const gt = useGT();
   const messages = useMessages();
+  const ownerWindow = useOwnerWindow();
   const resolvedTheme = useRenderedAppearance();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const settings = useClientSettings((settings) => ({
@@ -1617,7 +1652,7 @@ export default function DiffPanel({
     });
     return result._tag === "Success" ? { oldPath, newPath, ...result.value } : null;
   };
-  const editTimelineKey = `t3code:diff-edit-timeline:v1:${editScope}`;
+  const editTimelineKey = `${EDIT_TIMELINE_KEY_PREFIX}${editScope}`;
   const readEditTimeline = () => {
     if (editTimelineRef.current?.scope !== editScope) {
       let value = EMPTY_DIFF_EDIT_TIMELINE;
@@ -1637,11 +1672,7 @@ export default function DiffPanel({
     // Typing extends a step on every key; storing once it pauses is enough.
     editTimelineSaveRef.current = setTimeout(() => {
       editTimelineSaveRef.current = null;
-      try {
-        writeLocalStorageValue(key, value, EMPTY_DIFF_EDIT_TIMELINE, DiffEditTimeline);
-      } catch (error) {
-        console.error("[DiffPanel] Could not store the edit timeline.", error);
-      }
+      storeEditTimeline(key, value);
     }, 300);
   };
 
@@ -1760,9 +1791,9 @@ export default function DiffPanel({
         const editor = codeViewHandleRef.current?.getInstance()?.getEditor(fileKey);
         // Pierre makes the code editable in the render that measures its text; stepping history
         // before then throws.
-        if (editor?.getFile() === undefined || !isDiffFileEditable(fileKey)) {
+        if (editor?.getFile() === undefined || !isDiffFileEditable(ownerWindow.document, fileKey)) {
           frames += 1;
-          if (frames < 300) requestAnimationFrame(placeCaret);
+          if (frames < 300) ownerWindow.requestAnimationFrame(placeCaret);
           return;
         }
         if (position) editor.setSelections([{ start: position, end: position, direction: "none" }]);
@@ -1833,9 +1864,9 @@ export default function DiffPanel({
         event.stopPropagation();
       }
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [visible, stepEditHistory]);
+    ownerWindow.addEventListener("keydown", onKeyDown, true);
+    return () => ownerWindow.removeEventListener("keydown", onKeyDown, true);
+  }, [visible, stepEditHistory, ownerWindow]);
   const editedFileKey = fileEdit?.fileKey ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a click or Escape anywhere outside the edited file, even outside this panel, ends its edit; menu Undo and Redo reach its editor
   useEffect(() => {
@@ -1870,15 +1901,16 @@ export default function DiffPanel({
         event.preventDefault();
       }
     };
-    document.addEventListener("click", onClick, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("beforeinput", onBeforeInput, true);
+    const ownerDocument = ownerWindow.document;
+    ownerDocument.addEventListener("click", onClick, true);
+    ownerDocument.addEventListener("keydown", onKeyDown, true);
+    ownerDocument.addEventListener("beforeinput", onBeforeInput, true);
     return () => {
-      document.removeEventListener("click", onClick, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("beforeinput", onBeforeInput, true);
+      ownerDocument.removeEventListener("click", onClick, true);
+      ownerDocument.removeEventListener("keydown", onKeyDown, true);
+      ownerDocument.removeEventListener("beforeinput", onBeforeInput, true);
     };
-  }, [editedFileKey, stepEditHistory]);
+  }, [editedFileKey, stepEditHistory, ownerWindow]);
   const handleItemEditChange: NonNullable<CodeViewProps<unknown, undefined>["onItemEditChange"]> = (
     event,
     item,

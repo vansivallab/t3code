@@ -19,8 +19,24 @@ export type DiffEditTimeline = typeof DiffEditTimeline.Type;
 export const EMPTY_DIFF_EDIT_TIMELINE: DiffEditTimeline = { undo: [], redo: [] };
 
 const MAX_DIFF_EDIT_STEPS = 100;
-// Each step stores whole texts, so very large files are left out of the timeline.
+// Each step stores whole texts, so very large files are left out of the timeline, and the oldest
+// steps go once a diff's history passes its budget: it is stored, and storage is small.
 const MAX_DIFF_EDIT_STEP_CHARS = 400_000;
+const MAX_DIFF_EDIT_TIMELINE_CHARS = 1_000_000;
+
+const stepChars = (step: DiffEditStep) => step.before.length + step.after.length;
+
+function withinBudget(undo: ReadonlyArray<DiffEditStep>): DiffEditTimeline {
+  let chars = 0;
+  let keepFrom = undo.length;
+  while (keepFrom > 0 && undo.length - keepFrom < MAX_DIFF_EDIT_STEPS) {
+    const next = chars + stepChars(undo[keepFrom - 1]!);
+    if (next > MAX_DIFF_EDIT_TIMELINE_CHARS) break;
+    chars = next;
+    keepFrom -= 1;
+  }
+  return { undo: undo.slice(keepFrom), redo: [] };
+}
 
 /**
  * Adds a change. `extends` joins it to the newest step when that step is the same file, as one
@@ -32,21 +48,19 @@ export function recordDiffEdit(
   extendsLast: boolean,
 ): DiffEditTimeline {
   if (change.before === change.after) return timeline;
-  if (change.before.length + change.after.length > MAX_DIFF_EDIT_STEP_CHARS) {
+  if (stepChars(change) > MAX_DIFF_EDIT_STEP_CHARS) {
     return { undo: timeline.undo.filter((step) => step.fileKey !== change.fileKey), redo: [] };
   }
   const last = timeline.undo.at(-1);
   if (extendsLast && last?.fileKey === change.fileKey && last.after === change.before) {
     const merged = { ...last, after: change.after };
-    return {
-      undo:
-        merged.before === merged.after
-          ? timeline.undo.slice(0, -1)
-          : [...timeline.undo.slice(0, -1), merged],
-      redo: [],
-    };
+    return withinBudget(
+      merged.before === merged.after
+        ? timeline.undo.slice(0, -1)
+        : [...timeline.undo.slice(0, -1), merged],
+    );
   }
-  return { undo: [...timeline.undo, change].slice(-MAX_DIFF_EDIT_STEPS), redo: [] };
+  return withinBudget([...timeline.undo, change]);
 }
 
 /** The file changed outside the timeline, so its steps no longer apply. */

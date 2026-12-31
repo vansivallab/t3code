@@ -399,6 +399,7 @@ describe("ReviewService", () => {
       yield* fs.writeFileString(`${repo}/*.txt`, "edited\n");
       yield* fs.writeFileString(`${repo}/new.txt`, "new\n");
       yield* git("add", "new.txt");
+      yield* fs.writeFileString(`${repo}/new.txt`, "new, edited after staging\n");
       yield* discard({ cwd: repo, path: "*.txt", previousPath: null, sourceKind: "working-tree" });
       assert.strictEqual(yield* read("*.txt"), "star\n");
       assert.strictEqual(yield* read("a.txt"), "edited\n");
@@ -410,8 +411,28 @@ describe("ReviewService", () => {
       });
       assert.isFalse(yield* fs.exists(`${repo}/new.txt`));
 
+      yield* fs.writeFileString(`${repo}/.gitignore`, "*.log\n");
+      yield* fs.writeFileString(`${repo}/kept.log`, "tracked despite the ignore rule\n");
       yield* git("add", "-A");
+      yield* git("add", "-f", "kept.log");
       yield* commit("branch work");
+      const missingBase = yield* discard({
+        cwd: repo,
+        path: "a.txt",
+        previousPath: null,
+        sourceKind: "branch-range",
+        mergeBase: "0123456789abcdef0123456789abcdef01234567",
+      }).pipe(Effect.flip);
+      assert.strictEqual(missingBase._tag, "GitCommandError");
+      assert.strictEqual(yield* read("a.txt"), "edited\n");
+      yield* discard({
+        cwd: repo,
+        path: "kept.log",
+        previousPath: null,
+        sourceKind: "branch-range",
+        mergeBase,
+      });
+      assert.isFalse(yield* fs.exists(`${repo}/kept.log`));
       yield* discard({
         cwd: repo,
         path: "a.txt",
@@ -420,7 +441,7 @@ describe("ReviewService", () => {
         mergeBase,
       });
       assert.strictEqual(yield* read("a.txt"), "base\n");
-      assert.strictEqual((yield* git("status", "--porcelain")).stdout, "M  a.txt\n");
+      assert.strictEqual((yield* git("status", "--porcelain")).stdout, "M  a.txt\nD  kept.log\n");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

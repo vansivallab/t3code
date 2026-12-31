@@ -90,7 +90,6 @@ import * as ServerConfig from "../config.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { windowsMountFor } from "../workspace/windowsDriveMount.ts";
 
-const WORKING_TREE_CONTENT_DIGEST_MAX_FILES = 500;
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
 
 function filterPrivateCheckpointRefs(stdout: string): string {
@@ -5057,13 +5056,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   );
 
   // A changed file that changes again can keep its line counts; its size or time moves, so status
-  // still differs and readers of the working tree re-read it.
+  // still differs and readers of the working tree re-read it. Every changed file counts: one stat
+  // each is small next to the `git status` that listed them.
   const workingTreeContentDigest = (
     root: string,
     files: ReadonlyArray<{ readonly path: string }>,
   ) =>
     Effect.forEach(
-      files.slice(0, WORKING_TREE_CONTENT_DIGEST_MAX_FILES),
+      files,
       (file) =>
         fileSystem.stat(path.join(root, file.path)).pipe(
           Effect.map(

@@ -397,13 +397,20 @@ export type ThreadPullRequestBarStatus =
   | "changes-requested"
   | "checks-running"
   | "review-required"
+  | "threads-unresolved"
+  | "mergeability-unknown"
   | "ready";
 
 /** What a thread's pull request waits on, most pressing first; null while it says nothing yet. */
 export function resolveThreadPullRequestBarStatus(
   detail: Pick<
     PullRequestDetail,
-    "state" | "isDraft" | "mergeability" | "checks" | "reviewDecision"
+    | "state"
+    | "isDraft"
+    | "mergeability"
+    | "checks"
+    | "reviewDecision"
+    | "unresolvedThreadsBlockMerge"
   > | null,
 ): ThreadPullRequestBarStatus | null {
   if (detail === null) return null;
@@ -416,6 +423,9 @@ export function resolveThreadPullRequestBarStatus(
   if (detail.reviewDecision === "changes-requested") return "changes-requested";
   if (checks === "pending") return "checks-running";
   if (detail.reviewDecision === "review-required") return "review-required";
+  if (detail.unresolvedThreadsBlockMerge) return "threads-unresolved";
+  // The host is still working out whether the branch merges cleanly, as it does after a push.
+  if (detail.mergeability !== "mergeable") return "mergeability-unknown";
   return "ready";
 }
 

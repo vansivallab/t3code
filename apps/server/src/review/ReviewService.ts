@@ -15,6 +15,7 @@ import type {
   ReviewDiffPreviewResult,
   ReviewDiscardFileChangesInput,
 } from "@t3tools/contracts/review";
+import { GitCommandError } from "@t3tools/contracts/git";
 import { VcsRepositoryDetectionError, VcsUnsupportedOperationError } from "@t3tools/contracts/vcs";
 
 import * as ServerConfig from "../config.ts";
@@ -168,15 +169,34 @@ export const make = Effect.gen(function* () {
         operation: `ReviewService.discardFileChanges.${step}`,
         cwd: input.cwd,
         args,
-        allowNonZeroExit: step === "exists",
+        allowNonZeroExit: step === "tree" || step === "exists",
       });
+    // Resolve the tree before touching anything: a missing merge base must not read as
+    // "the file did not exist there" and send a real file down the delete path.
+    const resolved = yield* run("tree", ["rev-parse", "--verify", "--quiet", `${source}^{tree}`]);
+    let sourceTree: string | null = resolved.stdout.trim();
+    if (resolved.exitCode !== 0) {
+      if (input.sourceKind !== "working-tree") {
+        return yield* new GitCommandError({
+          operation: "ReviewService.discardFileChanges.tree",
+          command: "git rev-parse",
+          cwd: input.cwd,
+          exitCode: resolved.exitCode,
+          detail: "The branch's merge base is not available in this repository.",
+        });
+      }
+      // HEAD has no tree only before the first commit, where every file is new.
+      sourceTree = null;
+    }
     // A rename puts back the old path and removes the new one.
     const paths = input.previousPath === null ? [input.path] : [input.previousPath, input.path];
     for (const filePath of new Set(paths)) {
       // Literal so a path like `*.ts` names one file rather than a glob.
       const pathspec = `:(top,literal)${filePath}`;
-      const existed = yield* run("exists", ["cat-file", "-e", `${source}:${filePath}`]);
-      if (existed.exitCode === 0) {
+      const existed =
+        sourceTree !== null &&
+        (yield* run("exists", ["cat-file", "-e", `${sourceTree}:${filePath}`])).exitCode === 0;
+      if (existed) {
         yield* run("restore", [
           "restore",
           `--source=${source}`,
@@ -186,8 +206,10 @@ export const make = Effect.gen(function* () {
           pathspec,
         ]);
       } else {
-        yield* run("untrack", ["rm", "--cached", "--ignore-unmatch", "-q", "--", pathspec]);
-        yield* run("remove", ["clean", "-f", "-q", "--", pathspec]);
+        // -f: a staged new file edited again matches neither HEAD nor the worktree.
+        yield* run("untrack", ["rm", "--cached", "-f", "--ignore-unmatch", "-q", "--", pathspec]);
+        // -x: once untracked, a file matching .gitignore would otherwise be skipped.
+        yield* run("remove", ["clean", "-f", "-x", "-q", "--", pathspec]);
       }
     }
   });

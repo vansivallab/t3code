@@ -1,4 +1,8 @@
-import { isElementOfAnyWindow, isShadowRootOfAnyWindow } from "~/lib/ownerWindow";
+import {
+  isElementOfAnyWindow,
+  isHTMLElementOfAnyWindow,
+  isShadowRootOfAnyWindow,
+} from "~/lib/ownerWindow";
 
 export function getDiffHeaderClickAction(event: MouseEvent) {
   const path = event.composedPath().filter(isElementOfAnyWindow);
@@ -31,7 +35,7 @@ export function getDiffHeaderFileKey(header: Element) {
 /** The file whose diff an event passed through; Pierre draws each file in its own shadow host. */
 export function getDiffFileKeyInPath(path: ReadonlyArray<EventTarget>) {
   for (const node of path) {
-    if (node instanceof HTMLElement && node.shadowRoot !== null) {
+    if (isHTMLElementOfAnyWindow(node) && node.shadowRoot !== null) {
       const fileKey = node
         .querySelector("[data-diff-file-key]")
         ?.getAttribute("data-diff-file-key");
@@ -46,21 +50,13 @@ export function getDiffFileKeyInPath(path: ReadonlyArray<EventTarget>) {
  * character, or null on a removed line, which has no place in the new text.
  */
 export function getDiffCodeClick(event: MouseEvent) {
+  // A desktop pop-out's nodes belong to its own window, so no main-window instanceof.
   const path = event.composedPath();
-  for (const node of path) {
-    if (
-      node instanceof HTMLButtonElement ||
-      node instanceof HTMLAnchorElement ||
-      node instanceof HTMLInputElement ||
-      node instanceof HTMLTextAreaElement ||
-      (node instanceof HTMLElement && node.hasAttribute("data-diffs-header"))
-    ) {
-      return null;
-    }
+  const elements = path.filter(isHTMLElementOfAnyWindow);
+  if (elements.some((node) => node.matches("button, a, input, textarea, [data-diffs-header]"))) {
+    return null;
   }
-  const row = path.find(
-    (node): node is HTMLElement => node instanceof HTMLElement && node.hasAttribute("data-line"),
-  );
+  const row = elements.find((node) => node.hasAttribute("data-line"));
   const fileKey = getDiffFileKeyInPath(path);
   if (!row || !fileKey) return null;
   const lineNumber = Number(row.getAttribute("data-line"));

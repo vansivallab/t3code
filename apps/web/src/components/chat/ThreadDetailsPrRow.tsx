@@ -674,6 +674,11 @@ export function ThreadDetailsPrRow({
               tone: "text-warning",
             },
             "review-required": { label: gt`Review required`, tone: "text-muted-foreground" },
+            "threads-unresolved": { label: gt`Unresolved threads`, tone: "text-warning" },
+            "mergeability-unknown": {
+              label: gt`Checking mergeability`,
+              tone: "text-muted-foreground",
+            },
             ready: {
               label: gt`Ready to merge`,
               tone: "text-success",
@@ -685,6 +690,7 @@ export function ThreadDetailsPrRow({
         ? {
             label: pull.pending ? gt`Pulling...` : gt({ context: "verb, git pull" })`Pull`,
             tooltip: gt`Pull the commits the remote branch has and this one lacks`,
+            blocked: false,
             variant: "outline" as const,
             disabled: pull.pending,
             onClick: pull.run,
@@ -699,7 +705,8 @@ export function ThreadDetailsPrRow({
                   : rowAction === "resolve"
                     ? gt({ context: "verb, resolves merge conflicts" })`Fix conflicts`
                     : trailingAction.label,
-              tooltip: trailingAction.tooltip,
+              tooltip: mergeBlockedReason ?? trailingAction.tooltip,
+              blocked: mergeBlockedReason !== null,
               variant:
                 rowAction === "merge"
                   ? ("default" as const)
@@ -796,7 +803,9 @@ export function ThreadDetailsPrRow({
                   variant={barAction.variant}
                   className="shrink-0"
                   disabled={barAction.disabled}
-                  onClick={barAction.onClick}
+                  aria-disabled={barAction.blocked || undefined}
+                  aria-description={barAction.blocked ? barAction.tooltip : undefined}
+                  onClick={barAction.blocked ? undefined : barAction.onClick}
                 />
               }
               label={barAction.tooltip}

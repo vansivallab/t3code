@@ -21,6 +21,18 @@ describe("diff edit timeline", () => {
     expect(timeline.undo).toEqual([step("a", "x", "xyz"), step("b", "1", "12")]);
   });
 
+  it("drops the oldest steps once the history passes its size budget", () => {
+    const text = "x".repeat(150_000);
+    let timeline = EMPTY_DIFF_EDIT_TIMELINE;
+    for (let index = 0; index < 20; index += 1) {
+      timeline = recordDiffEdit(timeline, step(`f${index}`, text, `${text}${index}`), false);
+    }
+    const chars = timeline.undo.reduce((sum, s) => sum + s.before.length + s.after.length, 0);
+    expect(chars).toBeLessThanOrEqual(1_000_000);
+    expect(timeline.undo.at(-1)?.fileKey).toBe("f19");
+    expect(timeline.undo.length).toBe(3);
+  });
+
   it("replaces only the changed span and puts the caret after it", () => {
     expect(diffEditReplacement("one\ntwo\nthree", "one\ntWo\nthree")).toEqual({
       range: { start: { line: 1, character: 1 }, end: { line: 1, character: 2 } },

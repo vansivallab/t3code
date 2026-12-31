@@ -404,6 +404,16 @@ const isGitHubServerError = (error: unknown): boolean =>
 const isMissingPullRef = ({ path, type }: GraphQLClientError.GraphQLError): boolean =>
   type === "NOT_FOUND" && path?.join(".") === "repository.pullRequest.baseRef.compare";
 
+// Deployments are extra: a token that can read the pull request but not deployments keeps the rest.
+const isRefusedDeployments = ({ path, type }: GraphQLClientError.GraphQLError): boolean =>
+  type === "FORBIDDEN" &&
+  path?.[0] === "repository" &&
+  path[1] === "pullRequest" &&
+  path[2] === "headDeployments";
+
+const isMissingPullRefOrDeployments = (error: GraphQLClientError.GraphQLError): boolean =>
+  isMissingPullRef(error) || isRefusedDeployments(error);
+
 const isIndex = (segment: unknown) =>
   typeof segment === "number" && Number.isInteger(segment) && segment >= 0;
 
@@ -438,7 +448,8 @@ const isRefusedRequestedReviewersOnly = (error: unknown): boolean =>
   error.reason.status === 200 &&
   // A missing pull ref can come along; the retried read tolerates it.
   error.reason.errors.every(
-    (graphQlError) => isMissingPullRef(graphQlError) || isRefusedRequestedReviewer(graphQlError),
+    (graphQlError) =>
+      isMissingPullRefOrDeployments(graphQlError) || isRefusedRequestedReviewer(graphQlError),
   );
 
 // Check suites need access to checks, which a pull request with only commit statuses does not.
@@ -462,7 +473,7 @@ const isRefusedCheckContexts = <E>(
       isRefusedCheckContext(entry) ||
       isRefusedCheckSuites(entry) ||
       isRefusedRequestedReviewer(entry) ||
-      isMissingPullRef(entry),
+      isMissingPullRefOrDeployments(entry),
   );
 
 /** Keeps the rest of an answer in which every error is one `tolerated` accepts. */
@@ -490,7 +501,7 @@ const tolerating =
  * GitHub can lack `refs/pull/<number>/head` for a pull request it otherwise answers, and then
  * fails only the comparison against it. The rest of that answer stands, its comparison unknown.
  */
-const toleratingMissingPullRef = tolerating(isMissingPullRef);
+const toleratingMissingPullRef = tolerating(isMissingPullRefOrDeployments);
 const toleratingRefusedCheckSuites = tolerating(isRefusedCheckSuites);
 const decodePullRequestCore = Schema.decodeUnknownEffect(PullRequestCore.result);
 const decodePullRequestOverview = Schema.decodeUnknownEffect(PullRequestOverview.result);
