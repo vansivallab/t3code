@@ -6,6 +6,10 @@ import { ModelOptionMemory } from "@t3tools/client-runtime/model-option-memory";
 import { ReviewPromptHistory } from "@t3tools/client-runtime/app-store";
 import { HostPressureDismissal } from "@t3tools/client-runtime/host-pressure-dismissals";
 import {
+  EMPTY_REVIEW_VIEWED_FILES,
+  ReviewViewedFiles,
+} from "@t3tools/client-runtime/review-viewed-files";
+import {
   PullRequestListControls,
   PullRequestSavedView,
 } from "@t3tools/client-runtime/pull-request-list";
@@ -255,6 +259,7 @@ const Preferences = Schema.Struct({
   terminalFontSize: Schema.NullOr(Schema.Number),
   followUpBehavior: FollowUpBehavior,
   reviewDefaultSection: ReviewDefaultSection,
+  reviewViewedFiles: ReviewViewedFiles,
   composerEnterBehavior: ComposerEnterBehavior,
   projectGroupingMode: SidebarProjectGroupingMode,
   threadListFilters: ThreadListFilters,
@@ -334,6 +339,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalFontSize: null,
   followUpBehavior: "steer",
   reviewDefaultSection: "branch-range",
+  reviewViewedFiles: EMPTY_REVIEW_VIEWED_FILES,
   composerEnterBehavior: "send",
   projectGroupingMode: "repository",
   threadListFilters: { environmentId: null, projectKey: null },
@@ -483,6 +489,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
       ReviewDefaultSection,
       record.reviewDefaultSection,
       DEFAULT_PREFERENCES.reviewDefaultSection,
+    ),
+    reviewViewedFiles: fieldOr(
+      ReviewViewedFiles,
+      record.reviewViewedFiles,
+      DEFAULT_PREFERENCES.reviewViewedFiles,
     ),
     composerEnterBehavior: fieldOr(
       ComposerEnterBehavior,

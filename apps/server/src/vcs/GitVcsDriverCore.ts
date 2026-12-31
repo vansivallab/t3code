@@ -5055,6 +5055,49 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
+  // A changed file that changes again can keep its line counts; its size or time moves, so status
+  // still differs and readers of the working tree re-read it. Every changed file counts: one stat
+  // each is small next to the `git status` that listed them.
+  const workingTreeContentDigest = (
+    root: string,
+    files: ReadonlyArray<{ readonly path: string }>,
+  ) =>
+    Effect.forEach(
+      files,
+      // Status names a new folder once, as `dir/`; an edit inside it moves neither its size nor
+      // its time, so its files are listed and stat'ed instead.
+      (file) =>
+        file.path.endsWith("/")
+          ? fileSystem.readDirectory(path.join(root, file.path), { recursive: true }).pipe(
+              Effect.map((children) => children.toSorted().map((child) => `${file.path}${child}`)),
+              Effect.orElseSucceed(() => [file.path]),
+            )
+          : Effect.succeed([file.path]),
+      { concurrency: 16 },
+    ).pipe(
+      Effect.flatMap((paths) =>
+        Effect.forEach(
+          paths.flat(),
+          (filePath) =>
+            fileSystem.stat(path.join(root, filePath)).pipe(
+              Effect.map(
+                (info) =>
+                  `${filePath}:${info.size}:${Option.match(info.mtime, {
+                    onNone: () => "",
+                    onSome: (mtime) => mtime.getTime(),
+                  })}`,
+              ),
+              Effect.orElseSucceed(() => `${filePath}:-`),
+            ),
+          { concurrency: 16 },
+        ),
+      ),
+      Effect.flatMap((tokens) =>
+        digest.digest(Digest.sha256, new TextEncoder().encode(tokens.join("\0"))),
+      ),
+      Effect.map((hash) => Hex.encode(hash).slice(0, 32)),
+    );
+
   const readStatusDetailsLocal = Effect.fn("readStatusDetailsLocal")(function* (
     cwd: string,
     options?: GitVcsDriver.GitLocalStatusOptions,
@@ -5664,6 +5707,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       files.push({ path: filePath, insertions: 0, deletions: 0 });
     }
     files.sort((a, b) => a.path.localeCompare(b.path));
+    const contentDigest =
+      files.length === 0
+        ? undefined
+        : yield* workingTreeContentDigest(repositoryPaths?.worktreeRoot ?? cwd, files);
 
     return {
       isRepo: true,
@@ -5676,6 +5723,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       workingTree: {
         ...(repositoryPaths?.worktreeRoot ? { rootPath: repositoryPaths.worktreeRoot } : {}),
         files,
+        ...(contentDigest ? { contentDigest } : {}),
         insertions,
         deletions,
       },

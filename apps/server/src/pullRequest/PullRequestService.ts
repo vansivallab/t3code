@@ -2592,6 +2592,9 @@ const make = Effect.gen(function* () {
             ...(changeRequest.visibility === undefined
               ? {}
               : { visibility: changeRequest.visibility }),
+            ...(changeRequest.deployments === undefined
+              ? {}
+              : { deployments: changeRequest.deployments }),
           })),
         ),
       ),

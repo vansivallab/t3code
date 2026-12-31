@@ -1,14 +1,6 @@
 import { fileBasename } from "@t3tools/shared/path";
 import { msg, part, plural } from "gt-i18n";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ListDataSource,
   List,
@@ -19,6 +11,7 @@ import {
 } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { ContextMenu, type MenuEntry } from "../../ui/ContextMenu.tsx";
 import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -41,17 +34,59 @@ type Rows = {
   };
 };
 
-const SelectFileContext = createContext<(fileId: string) => void>(() => {});
+interface FileActions {
+  readonly select: (fileId: string) => void;
+  readonly toggleViewed: (fileId: string) => void;
+  /** Null when this diff's files cannot be discarded here. */
+  readonly discard: () => ((fileId: string) => void) | null;
+  /** Opens the file's editor; null when it can't be edited here. */
+  readonly edit: (fileId: string) => (() => void) | null;
+}
+
+const FileActionsContext = createContext<FileActions>({
+  select: () => {},
+  toggleViewed: () => {},
+  discard: () => null,
+  edit: () => null,
+});
 
 function ChangedFileRow(props: Rows["file"]) {
   const theme = useTheme();
-  const selectFile = useContext(SelectFileContext);
+  const m = useMessages();
+  const actions = useContext(FileActionsContext);
   const { file } = props;
   const dir = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
+  const menu = (): ReadonlyArray<MenuEntry> => [
+    props.viewed
+      ? { id: "unview", title: m(msg("Mark as not viewed")), systemImage: "circle" }
+      : { id: "view", title: m(msg("Mark as viewed")), systemImage: "checkmark.circle" },
+    ...(actions.edit(file.id) === null
+      ? []
+      : [{ id: "edit", title: m(msg("Edit file")), systemImage: "pencil" }]),
+    ...(actions.discard() === null
+      ? []
+      : [
+          {
+            id: "discard",
+            title: m(msg("Discard changes")),
+            systemImage: "arrow.uturn.backward",
+            destructive: true,
+          },
+        ]),
+  ];
   return (
-    <View layout={{ paddingHorizontal: 8, paddingVertical: 1 }}>
+    <ContextMenu
+      layout={{ paddingHorizontal: 8, paddingVertical: 1 }}
+      title={file.path}
+      items={menu}
+      onSelect={(id) => {
+        if (id === "discard") actions.discard()?.(file.id);
+        else if (id === "edit") actions.edit(file.id)?.();
+        else actions.toggleViewed(file.id);
+      }}
+    >
       <Pressable
-        onPress={() => selectFile(file.id)}
+        onPress={() => actions.select(file.id)}
         layout={{
           flexDirection: "row",
           alignItems: "center",
@@ -66,6 +101,7 @@ function ChangedFileRow(props: Rows["file"]) {
           background: props.selected ? theme.splitSelection : theme.screenClear,
           cornerRadius: 10,
           cornerCurve: "continuous",
+          ...(props.viewed && !props.selected ? { opacity: 0.6 } : {}),
         }}
       >
         <Icon name={fileIconName(file.path)} size={17} color={theme.iconMuted} />
@@ -89,7 +125,7 @@ function ChangedFileRow(props: Rows["file"]) {
         <Text fontSize={12} fontWeight="semibold" color={theme.danger}>{`−${file.deletions}`}</Text>
         {props.viewed ? <Icon name="checkmark.circle.fill" size={16} color={theme.online} /> : null}
       </Pressable>
-    </View>
+    </ContextMenu>
   );
 }
 
@@ -99,25 +135,33 @@ const renderers: ListRenderers<Rows> = {
 
 /**
  * Changed-files list shown in the native 3rd Inspector column beside ThreadReviewScreen. Tapping a
- * row expands and scrolls directly to that file in the diff.
+ * row expands and scrolls directly to that file in the diff; a long press marks it viewed, opens
+ * it in the editor or discards its changes.
  */
 export function ChangedFilesInspectorPane(props: {
   readonly files: ReadonlyArray<ChangedInspectorFile>;
   readonly viewedIds: ReadonlySet<string>;
   readonly selectedFileId?: string | null;
   readonly onSelectFile: (fileId: string) => void;
+  readonly onToggleViewedFile: (fileId: string) => void;
+  readonly onDiscardFile: ((fileId: string) => void) | null;
+  readonly editFile: (fileId: string) => (() => void) | null;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const insets = useSafeArea("left", "right");
   const listBottomPadding = useListBottomPadding(16);
-  const onSelectFileRef = useRef(props.onSelectFile);
+  const latest = useRef(props);
   useLayoutEffect(() => {
-    onSelectFileRef.current = props.onSelectFile;
+    latest.current = props;
   });
-  const selectFile = useCallback((fileId: string) => {
-    onSelectFileRef.current(fileId);
-  }, []);
+  // Stable, so rows do not re-render when the screen's handlers change.
+  const [actions] = useState<FileActions>(() => ({
+    select: (fileId) => latest.current.onSelectFile(fileId),
+    toggleViewed: (fileId) => latest.current.onToggleViewedFile(fileId),
+    discard: () => latest.current.onDiscardFile,
+    edit: (fileId) => latest.current.editFile(fileId),
+  }));
   const [rows] = useState(
     () =>
       new ListDataSource<Rows>({
@@ -157,7 +201,7 @@ export function ChangedFilesInspectorPane(props: {
   );
 
   return (
-    <SelectFileContext.Provider value={selectFile}>
+    <FileActionsContext.Provider value={actions}>
       <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
         <NavigationBar title={{ text: m(msg("Changed files")), subtitle }} />
         <List
@@ -173,6 +217,6 @@ export function ChangedFilesInspectorPane(props: {
           layout={{ flex: 1 }}
         />
       </View>
-    </SelectFileContext.Provider>
+    </FileActionsContext.Provider>
   );
 }

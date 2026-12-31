@@ -14,6 +14,9 @@ export function PaneListItem(props: PaneListItemProps) {
         props.selected && "bg-subtle-strong",
       )}
       onPress={props.onPress}
+      onTouchStart={props.onTouchStart}
+      onLongPress={props.onLongPress}
+      android_disableSound={props.android_disableSound}
     >
       {props.children}
     </Pressable>

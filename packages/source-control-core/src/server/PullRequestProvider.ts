@@ -16,6 +16,7 @@ import type {
   PullRequestChecksState,
   PullRequestCheck,
   PullRequestChecks,
+  PullRequestDeployment,
   PullRequestFileViewed,
   PullRequestInvolvement,
   PullRequestLabel,
@@ -297,6 +298,7 @@ export interface ProviderChangeRequestDetail extends ProviderChangeRequest {
   readonly mergeQueue?: PullRequestMergeQueueEntry;
   readonly workflowApprovalsRequired?: number;
   readonly mergeQueueRemoval?: PullRequestMergeQueueRemoval;
+  readonly deployments?: ReadonlyArray<PullRequestDeployment>;
 }
 
 export interface ProviderRemarkCursor {

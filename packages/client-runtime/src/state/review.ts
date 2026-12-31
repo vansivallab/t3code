@@ -427,6 +427,10 @@ export function createReviewEnvironmentAtoms<R, E>(
           : previewRevision({ environmentId, input: input.preview }, input.request.file, patch),
       execute: (input: ReviewFilePatchInput) => requestPatch(input.request, input.preview),
     }),
+    discardFileChanges: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:review:discard-file-changes",
+      tag: WS_METHODS.reviewDiscardFileChanges,
+    }),
     diffFileContents: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:review:diff-file-contents",
       tag: WS_METHODS.reviewGetDiffFileContents,

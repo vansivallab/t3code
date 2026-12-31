@@ -251,6 +251,8 @@ const VcsStatusLocalShape = {
     filesOmitted: Schema.optional(Schema.Boolean),
     fileCount: Schema.optional(NonNegativeInt),
     filesDigest: Schema.optional(TrimmedNonEmptyString),
+    // Moves when a changed file's size or modified time does; older servers omit it.
+    contentDigest: Schema.optional(TrimmedNonEmptyString),
     insertions: NonNegativeInt,
     deletions: NonNegativeInt,
   }),

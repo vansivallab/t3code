@@ -28,6 +28,15 @@ import {
   markdownTree,
 } from "~/markdown/wordsHast";
 import { PREVIEW_BLOCK_TAGS } from "./pullRequestMarkdown.logic";
+export {
+  classifyPullRequestChecks,
+  isPullRequestConflicting,
+  pullRequestBarDeployment,
+  resolveThreadPanelPullRequestAction,
+  resolveThreadPullRequestBarStatus,
+  type PullRequestChecksState,
+  type ThreadPullRequestBarStatus,
+} from "@t3tools/client-runtime/pull-request-bar-status";
 import { markdownProseDirection, type TextDirection } from "~/textDirection";
 import {
   sourceControlClients,
@@ -309,27 +318,6 @@ export function isStackedPullRequestBase(
   return defaultBranch !== baseBranch;
 }
 
-export function isPullRequestConflicting(
-  detail: Pick<PullRequestDetail, "state" | "mergeability"> | null,
-): boolean {
-  return detail?.state === "open" && detail.mergeability === "conflicting";
-}
-
-export type PullRequestChecksState = "none" | "pending" | "failing" | "passing";
-
-export function classifyPullRequestChecks(
-  checks: ReadonlyArray<PullRequestCheck>,
-): PullRequestChecksState {
-  if (checks.length === 0) return "none";
-  if (checks.some((check) => check.status === "failure" || check.status === "cancelled")) {
-    return "failing";
-  }
-  if (checks.some((check) => check.status === "pending" || check.status === "action-required")) {
-    return "pending";
-  }
-  return "passing";
-}
-
 export function describePullRequestChecks(
   checks: ReadonlyArray<PullRequestCheck>,
   resolve: MessageResolver = mSource,
@@ -370,22 +358,6 @@ export function groupPullRequestChecks(checks: ReadonlyArray<PullRequestCheck>) 
     running: checks.filter((check) => check.status === "pending"),
     completed: checks.filter((check) => ["success", "skipped", "neutral"].includes(check.status)),
   };
-}
-
-type ThreadPanelPullRequestAction = "resolve" | "ready" | "fix" | "merge";
-
-export function resolveThreadPanelPullRequestAction(
-  detail: (PullRequestActionSubject & Pick<PullRequestDetail, "checks">) | null,
-): ThreadPanelPullRequestAction | null {
-  if (detail === null || detail.state !== "open") return null;
-  if (isPullRequestConflicting(detail)) return "resolve";
-  if (detail.isDraft) {
-    return canPerformPullRequestAction(detail, "ready") ? "ready" : null;
-  }
-  const checks = classifyPullRequestChecks(detail.checks);
-  if (checks === "failing") return "fix";
-  if (checks === "pending") return null;
-  return canPerformPullRequestAction(detail, "merge") ? "merge" : null;
 }
 
 // One saved order for the Summary comments and the Timeline, kept across pull requests.

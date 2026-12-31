@@ -15,6 +15,15 @@ In [multi-repo projects](./multi-repo-projects.md), use the repository picker be
 
 - **Find in diff**: Click into a diff and press `mod+f` to search across all loaded files (automatically unfolds matching files; `Enter` / `Shift+Enter` navigates matches).
 
+## Review changes
+
+Press `mod+alt+d` (`diff.review`) to open the Diff pane over the whole window with the changed-files list beside it; press it again to return to the chat. On iPad with a keyboard, `Cmd+Shift+R` opens the review.
+
+- **Viewed**: Mark a file **Viewed** to fold it and count it toward "n of m files viewed". Each diff keeps its own marks: Uncommitted, Changes, each turn and each commit. The mark clears when the file changes again, including when an agent changes it. Marks stay on the device you made them on.
+- **A turn's changes**: Under an agent's reply, the file count and lines changed by that turn open the Diff pane on just that turn.
+- **Edit in place**: On web and desktop, click into the code of an **Uncommitted** or **Changes** file and type. The diff and its line counts follow as you type, and edits save on their own. Click anywhere else or press `Esc` to stop; while you edit a file, the agent's new changes to it show once you leave it. `mod+z` and `mod+shift+z` step back and forward through your edits in every file in the order you made them, opening each file as they reach it, even after it saved; they keep working after you click away while the Diff pane is open and no text field has focus, and after a reload in the same browser. A step is skipped once its file has changed in another way since. On mobile, choose **Edit file** from a file's menu in the review; **Undo** and **Redo** in the review header step through the same history. Requires `filesystem:write` on remote connections.
+- **Discard changes**: Puts one file back the way it was before the changes. **Uncommitted** restores it from your last commit; **Changes** restores it from where your branch split from its base, leaving an uncommitted change. A file that did not exist there is deleted. Turn and commit diffs cannot be discarded. Requires source-control write access on remote connections. On mobile, long-press a file in the changed-files list.
+
 ## Workspace files
 
 Open files from agent file links, the file picker, or the Diff pane to read or edit them (editing over a remote connection requires `filesystem:write`).

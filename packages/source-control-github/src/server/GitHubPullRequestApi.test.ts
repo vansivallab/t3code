@@ -117,6 +117,7 @@ const coreResponse = (pullRequest: Readonly<Record<string, unknown>> = {}) => ({
         reviewRequests: { nodes: [] },
         labels: { nodes: [] },
         commits: { nodes: [] },
+        headDeployments: { nodes: [] },
         ...pullRequest,
       },
     },
@@ -3694,6 +3695,34 @@ layer("GitHubPullRequestApi.layer", (it) => {
       expect(detail.number).toBe(7);
       expect(detail.comparison).toBeNull();
       expect(variablesOf("PullRequestOverview").map((v) => v["requestedReviewers"])).toEqual([100]);
+    }),
+  );
+
+  it.effect("reads a pull request whose deployments the token may not see", () =>
+    Effect.gen(function* () {
+      const refusedDeployments = {
+        ...coreResponse({ headDeployments: { nodes: [{ commit: { deployments: null } }] } }),
+        errors: [
+          {
+            type: "FORBIDDEN",
+            message: "Resource not accessible by integration",
+            path: [
+              "repository",
+              "pullRequest",
+              "headDeployments",
+              "nodes",
+              0,
+              "commit",
+              "deployments",
+            ],
+          },
+        ],
+      };
+      route(["PullRequestOverview", refusedDeployments], ...detailRoutes(coreResponse()));
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const detail = yield* cli.getPullRequestDetail(pullRequestInput);
+      expect(detail.number).toBe(7);
+      expect(detail.deployments).toEqual([]);
     }),
   );
 

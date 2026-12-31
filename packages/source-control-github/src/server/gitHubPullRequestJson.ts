@@ -14,6 +14,7 @@ import type {
   PullRequestChecksState,
   PullRequestComment,
   PullRequestCommit,
+  PullRequestDeployment,
   PullRequestFileViewedState,
   PullRequestLabel,
   PullRequestMergeCapabilities,
@@ -77,6 +78,7 @@ import type {
   PullRequestCoreLegacy,
   PullRequestFilesViewed,
   PullRequestFileStats,
+  PullRequestHeadDeployments,
   PullRequestHeads,
   PullRequestMergeRules,
   PullRequestPreview as PullRequestPreviewQuery,
@@ -580,6 +582,39 @@ const MERGE_QUEUE_STATES = {
   UNMERGEABLE: "unmergeable",
   LOCKED: "locked",
 } as const satisfies Record<GitHubSchema.MergeQueueEntryState, PullRequestMergeQueueEntry["state"]>;
+
+const DEPLOYMENT_STATES = {
+  SUCCESS: "active",
+  PENDING: "pending",
+  QUEUED: "pending",
+  IN_PROGRESS: "pending",
+  WAITING: "pending",
+  FAILURE: "failure",
+  ERROR: "failure",
+  INACTIVE: "inactive",
+} as const satisfies Record<GitHubSchema.DeploymentStatusState, PullRequestDeployment["state"]>;
+
+/** Clients open `url` as a link, so only http(s) pages pass. Newest first, one per environment. */
+function toPullRequestDeployments(
+  raw: PullRequestHeadDeployments["headDeployments"],
+): ReadonlyArray<PullRequestDeployment> {
+  const environments = new Set<string>();
+  return nodesOf(nodesOf(raw)[0]?.commit.deployments).flatMap(({ environment, latestStatus }) => {
+    const name = trimmed(environment);
+    const url = trimmed(latestStatus?.environmentUrl);
+    if (latestStatus === null || name === null || url === null || environments.has(name)) return [];
+    if (!/^https?:\/\//i.test(url)) return [];
+    environments.add(name);
+    return [
+      {
+        environment: name,
+        url,
+        state: DEPLOYMENT_STATES[latestStatus.state],
+        updatedAt: latestStatus.updatedAt,
+      },
+    ];
+  });
+}
 
 interface MergeQueueEntryFields {
   readonly state: GitHubSchema.MergeQueueEntryState;
@@ -1206,6 +1241,7 @@ export function toPullRequestWatchFingerprint(
 
 export interface GitHubPullRequestCore extends GitHubPullRequestDetail {
   readonly mergeQueueRemoval?: PullRequestMergeQueueRemoval;
+  readonly deployments?: ReadonlyArray<PullRequestDeployment>;
   readonly maintainerCanModify: boolean;
   readonly canEditMaintainerEdits: boolean;
   readonly mergeCommitSha?: string | null;
@@ -1277,6 +1313,9 @@ export function toPullRequestCore(result: CoreResult): GitHubPullRequestCore | n
             reason: trimmed(removal.reason),
           },
         }),
+    ...("headDeployments" in pr
+      ? { deployments: toPullRequestDeployments(pr.headDeployments) }
+      : {}),
     reviewRequestTeams: nodesOf(pr.reviewRequests).flatMap(
       ({ requestedReviewer }) => toRequestedTeam(requestedReviewer) ?? [],
     ),

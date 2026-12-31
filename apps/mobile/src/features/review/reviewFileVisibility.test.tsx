@@ -6,7 +6,6 @@ import { useReviewFileVisibility } from "./reviewFileVisibility";
 
 const stored = vi.hoisted(() => ({
   expanded: undefined as ReadonlyArray<string> | undefined,
-  viewed: undefined as ReadonlyArray<string> | undefined,
 }));
 vi.mock("./reviewState", () => ({
   updateReviewExpandedFileIds: (
@@ -15,13 +14,6 @@ vi.mock("./reviewState", () => ({
     update: (current: ReadonlyArray<string> | undefined) => ReadonlyArray<string> | undefined,
   ) => {
     stored.expanded = update(stored.expanded);
-  },
-  updateReviewViewedFileIds: (
-    _threadKey: string,
-    _sectionId: string,
-    update: (current: ReadonlyArray<string> | undefined) => ReadonlyArray<string> | undefined,
-  ) => {
-    stored.viewed = update(stored.viewed);
   },
 }));
 
@@ -48,7 +40,9 @@ function visibility(
         files: current,
         sectionFiles: section,
         cachedExpandedFileIds: stored.expanded,
-        cachedViewedFileIds: stored.viewed,
+        fileStats: undefined,
+        viewedFiles: {},
+        updateViewedFiles: () => undefined,
       }),
     );
     return null;

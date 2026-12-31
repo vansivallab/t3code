@@ -17,12 +17,14 @@ import {
   EyeOffIcon,
   FileDiffIcon,
   GitBranchIcon,
+  RocketIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
+import { useOpenLink } from "~/browser/useOpenLink";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { usePullRequestChecksRefresh } from "~/hooks/usePullRequestChecksRefresh";
 import { cn } from "~/lib/utils";
@@ -43,6 +45,8 @@ import {
   isPullRequestConflicting,
   resolvePullRequestMergeMethod,
   resolveThreadPanelPullRequestAction,
+  pullRequestBarDeployment,
+  resolveThreadPullRequestBarStatus,
 } from "../pullRequest/pullRequestDetail.logic";
 import { allowedPullRequestMergeMethods } from "@t3tools/client-runtime/pull-request-actions";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
@@ -101,6 +105,8 @@ export function ThreadDetailsPrRow({
   onActed,
   onStopWatching,
   composerTarget,
+  variant = "row",
+  pull = null,
 }: {
   environmentId: EnvironmentId;
   pr: ThreadPr;
@@ -114,8 +120,13 @@ export function ThreadDetailsPrRow({
   onStopWatching?: (() => void) | undefined;
   /** Fix and Resolve write here instead of checking the pull request out in a new thread. */
   composerTarget?: ComposerThreadTarget | undefined;
+  /** `bar` is the one-line status at the top of the right panel. */
+  variant?: "row" | "bar";
+  /** Set when the thread's branch is behind its upstream, so the bar offers to pull first. */
+  pull?: { readonly pending: boolean; readonly run: () => void } | null;
 }) {
   const gt = useGT();
+  const openLink = useOpenLink(null);
   const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const m = useMessages();
   const serverConfigs = useServerConfigs();
@@ -589,6 +600,222 @@ export function ThreadDetailsPrRow({
 
   const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
 
+  const mergeDialog =
+    rowAction === "merge" ? (
+      <AlertDialog open={confirmingMerge} onOpenChange={(open) => setConfirmingMerge(open)}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {gt`Merge ${select(
+                { term },
+                {
+                  mr: "merge request",
+                  cr: "change request",
+                  other: "pull request",
+                },
+              )}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {gt`This merges #${{ number }} using ${select(
+                { method: mergeMethodKey },
+                {
+                  merge: "merge",
+                  squash: "squash",
+                  rebase: "rebase",
+                  fastForward: "fast-forward",
+                  other: "merge",
+                },
+              )}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" size="sm" />}>
+              <T>Cancel</T>
+            </AlertDialogClose>
+            <Button
+              size="sm"
+              disabled={actionPending}
+              onClick={() => {
+                setConfirmingMerge(false);
+                void perform("merge", selectedMergeMethod);
+              }}
+            >
+              <T context="verb, merges a pull request">Merge</T>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    ) : null;
+
+  if (variant === "bar") {
+    const barStatus = resolveThreadPullRequestBarStatus(detail);
+    const deployment = open ? pullRequestBarDeployment(detail) : undefined;
+    const statusText =
+      barStatus === null
+        ? null
+        : {
+            merged: {
+              label: gt`Merged`,
+              tone: statePresentation?.toneClassName ?? "text-muted-foreground",
+            },
+            closed: { label: gt`Closed`, tone: "text-muted-foreground" },
+            conflicts: { label: gt`Merge conflicts`, tone: "text-destructive" },
+            draft: { label: gt`Draft`, tone: "text-muted-foreground" },
+            "checks-failing": { label: gt`Checks failing`, tone: "text-destructive" },
+            "changes-requested": {
+              label: gt`Changes requested`,
+              tone: "text-warning",
+            },
+            "checks-running": {
+              label: gt`Checks running`,
+              tone: "text-warning",
+            },
+            "review-required": { label: gt`Review required`, tone: "text-muted-foreground" },
+            "threads-unresolved": { label: gt`Unresolved threads`, tone: "text-warning" },
+            "mergeability-unknown": {
+              label: gt`Checking mergeability`,
+              tone: "text-muted-foreground",
+            },
+            ready: {
+              label: gt`Ready to merge`,
+              tone: "text-success",
+            },
+          }[barStatus];
+    // Conflicts come first; otherwise the branch should hold what is on the remote before anything else.
+    const barAction =
+      rowAction !== "resolve" && pull !== null && open
+        ? {
+            label: pull.pending ? gt`Pulling...` : gt({ context: "verb, git pull" })`Pull`,
+            tooltip: gt`Pull the commits the remote branch has and this one lacks`,
+            blocked: false,
+            variant: "outline" as const,
+            disabled: pull.pending,
+            onClick: pull.run,
+          }
+        : trailingAction === null
+          ? null
+          : {
+              label: trailingAction.pending
+                ? trailingAction.pendingLabel
+                : rowAction === "fix"
+                  ? gt({ context: "verb, fixes failing CI checks" })`Fix CI`
+                  : rowAction === "resolve"
+                    ? gt({ context: "verb, resolves merge conflicts" })`Fix conflicts`
+                    : trailingAction.label,
+              tooltip: mergeBlockedReason ?? trailingAction.tooltip,
+              blocked: mergeBlockedReason !== null,
+              variant:
+                rowAction === "merge"
+                  ? ("default" as const)
+                  : trailingAction.destructive
+                    ? ("destructive-outline" as const)
+                    : ("outline" as const),
+              disabled: actionPending || handoff !== null,
+              onClick: trailingAction.onClick,
+            };
+    return (
+      <>
+        <div className="flex min-w-0 shrink items-center gap-1.5 text-xs">
+          <span className="flex shrink-0 items-center rounded-md border border-border/70">
+            <SharedTooltipTrigger
+              {...rowTooltip}
+              render={
+                <button
+                  type="button"
+                  className="h-6 rounded-s-md px-1.5 font-medium tabular-nums hover:bg-accent"
+                  aria-label={openAriaLabel}
+                  onPointerEnter={preloadPullRequestDetailPanel}
+                  onFocus={preloadPullRequestDetailPanel}
+                  onClick={onOpen}
+                  onAuxClick={onOpen}
+                />
+              }
+            >
+              #{number}
+            </SharedTooltipTrigger>
+            {(detail?.url ?? pr?.url) ? (
+              <SharedTooltipTrigger
+                render={
+                  <a
+                    href={detail?.url ?? pr?.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => {
+                      const url = detail?.url ?? pr?.url;
+                      if (url === undefined || event.metaKey || event.ctrlKey || event.shiftKey)
+                        return;
+                      event.preventDefault();
+                      void openLink(url, { event });
+                    }}
+                    className="flex h-6 items-center rounded-e-md border-s border-border/70 px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    aria-label={gt`Open #${{ number }} on the code host`}
+                  />
+                }
+                label={gt`Open #${{ number }} on the code host`}
+              >
+                <ArrowUpRightIcon aria-hidden className="size-3.5" />
+              </SharedTooltipTrigger>
+            ) : null}
+          </span>
+          {deployment ? (
+            <SharedTooltipTrigger
+              render={
+                <a
+                  href={deployment.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                    event.preventDefault();
+                    void openLink(deployment.url, { event });
+                  }}
+                  className={cn(
+                    "flex size-6 shrink-0 items-center justify-center rounded-md border border-border/70 hover:bg-accent",
+                    deployment.state === "pending"
+                      ? "text-warning"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  aria-label={gt`Open the ${{ environment: deployment.environment }} deployment`}
+                />
+              }
+              label={
+                deployment.state === "pending"
+                  ? gt`${{ environment: deployment.environment }} is deploying; this opens the last build`
+                  : gt`Open the ${{ environment: deployment.environment }} deployment`
+              }
+            >
+              <RocketIcon aria-hidden className="size-3.5" />
+            </SharedTooltipTrigger>
+          ) : null}
+          {statusText ? (
+            <span className={cn("min-w-0 truncate font-medium", statusText.tone)}>
+              {statusText.label}
+            </span>
+          ) : null}
+          {barAction ? (
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="xs"
+                  variant={barAction.variant}
+                  className="shrink-0"
+                  disabled={barAction.disabled}
+                  aria-disabled={barAction.blocked || undefined}
+                  aria-description={barAction.blocked ? barAction.tooltip : undefined}
+                  onClick={barAction.blocked ? undefined : barAction.onClick}
+                />
+              }
+              label={barAction.tooltip}
+            >
+              {barAction.label}
+            </SharedTooltipTrigger>
+          ) : null}
+        </div>
+        {mergeDialog}
+      </>
+    );
+  }
+
   return (
     <>
       {detail !== null && (showChecks || trailingAction !== null || watching) ? (
@@ -645,51 +872,7 @@ export function ThreadDetailsPrRow({
       ) : (
         openRow(label, "row")
       )}
-      {rowAction === "merge" ? (
-        <AlertDialog open={confirmingMerge} onOpenChange={(open) => setConfirmingMerge(open)}>
-          <AlertDialogPopup>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {gt`Merge ${select(
-                  { term },
-                  {
-                    mr: "merge request",
-                    cr: "change request",
-                    other: "pull request",
-                  },
-                )}?`}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {gt`This merges #${{ number }} using ${select(
-                  { method: mergeMethodKey },
-                  {
-                    merge: "merge",
-                    squash: "squash",
-                    rebase: "rebase",
-                    fastForward: "fast-forward",
-                    other: "merge",
-                  },
-                )}.`}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogClose render={<Button variant="outline" size="sm" />}>
-                <T>Cancel</T>
-              </AlertDialogClose>
-              <Button
-                size="sm"
-                disabled={actionPending}
-                onClick={() => {
-                  setConfirmingMerge(false);
-                  void perform("merge", selectedMergeMethod);
-                }}
-              >
-                <T context="verb, merges a pull request">Merge</T>
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogPopup>
-        </AlertDialog>
-      ) : null}
+      {mergeDialog}
     </>
   );
 }

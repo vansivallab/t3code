@@ -23,6 +23,7 @@ import {
   HostPressureDismissal,
   type HostPressureDismissals,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
+import { ReviewViewedFiles } from "@t3tools/client-runtime/review-viewed-files";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -59,6 +60,7 @@ export type IssueSavedView = typeof IssueSavedView.Type;
 const isIssueSavedView = Schema.is(IssueSavedView);
 const isHostPressureDismissal = Schema.is(HostPressureDismissal);
 const isReviewPromptHistory = Schema.is(ReviewPromptHistory);
+const isReviewViewedFiles = Schema.is(ReviewViewedFiles);
 
 const ThreadListFilters = Schema.Struct({
   environmentId: Schema.NullOr(EnvironmentId),
@@ -174,6 +176,7 @@ export interface Preferences {
   readonly composerEnterBehavior?: ComposerEnterBehavior;
   readonly followUpBehavior?: FollowUpBehavior;
   readonly reviewDefaultSection?: ReviewDefaultSection;
+  readonly reviewViewedFiles?: ReviewViewedFiles;
   /** Unset means off: haptic ticks stay silent until opted in. */
   readonly streamingHapticsEnabled?: boolean;
   /** Unset means on: attached images scale down to 2000px on the longest edge unless turned off. */
@@ -302,6 +305,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     composerEnterBehavior?: ComposerEnterBehavior;
     followUpBehavior?: FollowUpBehavior;
     reviewDefaultSection?: ReviewDefaultSection;
+    reviewViewedFiles?: ReviewViewedFiles;
     streamingHapticsEnabled?: boolean;
     resizeImageAttachments?: boolean;
     language?: string;
@@ -477,6 +481,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     parsed.reviewDefaultSection === "latest-turn"
   ) {
     preferences.reviewDefaultSection = parsed.reviewDefaultSection;
+  }
+  if (isReviewViewedFiles(parsed.reviewViewedFiles)) {
+    preferences.reviewViewedFiles = parsed.reviewViewedFiles;
   }
   if (typeof parsed.streamingHapticsEnabled === "boolean") {
     preferences.streamingHapticsEnabled = parsed.streamingHapticsEnabled;

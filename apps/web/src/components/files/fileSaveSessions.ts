@@ -67,6 +67,8 @@ interface FileSaveSession {
   readonly listeners: Map<FilePendingListener, number>;
   readonly unsubscribeWritable: () => void;
   leases: number;
+  /** Leases whose surface asks which text to keep when the file changed on disk. */
+  choosingLeases: number;
   /** The last release flushed, and the session stays open until that settles. */
   flushingOnRelease: boolean;
 }
@@ -110,7 +112,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       onFailed: (result) => {
         if (visibleFailures.has(key)) return;
         // An open panel asks which text to keep. A closed one cannot, so that failure shows here.
-        if (session.leases > 0 && isChangedOnDisk(result)) return;
+        if (session.choosingLeases > 0 && isChangedOnDisk(result)) return;
         const dismiss = deps.reportFailure(target, result, () => {
           if (visibleFailures.get(key) === dismiss) visibleFailures.delete(key);
         });
@@ -134,17 +136,23 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       listeners,
       unsubscribeWritable,
       leases: 0,
+      choosingLeases: 0,
       flushingOnRelease: false,
     };
     return session;
   };
 
-  const acquire = (target: FileSaveTarget, onPendingChange: FilePendingListener): (() => void) => {
+  const acquire = (
+    target: FileSaveTarget,
+    onPendingChange: FilePendingListener,
+    asksOnChangedDisk = true,
+  ): (() => void) => {
     const key = fileSaveKey(target);
     const existing = sessions.get(key);
     const session = existing ?? create(key, target);
     sessions.set(key, session);
     session.leases += 1;
+    if (asksOnChangedDisk) session.choosingLeases += 1;
     session.listeners.set(onPendingChange, (session.listeners.get(onPendingChange) ?? 0) + 1);
     if (!existing) recover(target, session.coordinator);
     else if (session.coordinator.unconfirmedContents !== null) {
@@ -156,6 +164,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       if (released) return;
       released = true;
       session.leases -= 1;
+      if (asksOnChangedDisk) session.choosingLeases -= 1;
       if (session.leases > 0) {
         const count = (session.listeners.get(onPendingChange) ?? 1) - 1;
         if (count > 0) session.listeners.set(onPendingChange, count);
@@ -295,15 +304,25 @@ const fileSaveSessions = createFileSaveSessions({
     getUnsavedProjectFile(environmentId, cwd, relativePath)?.data.contents ?? null,
 });
 
-/** Holds the file's save session while the surface is mounted; the last surface to leave flushes. */
+/**
+ * Holds the file's save session while the surface is mounted; the last surface to leave flushes.
+ * A surface that cannot ask which text to keep when the file changed on disk passes
+ * `asksOnChangedDisk = false`, so that refused save shows as an error.
+ */
 export function useFileSaveSession(
   { environmentId, cwd, relativePath }: FileSaveTarget,
   onPendingChange: FilePendingListener,
+  asksOnChangedDisk = true,
 ): void {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the lease is a mount-scoped external resource; React runs every unmount cleanup before mount setups, so a surface switch flushes before the next surface recovers.
   useEffect(
-    () => fileSaveSessions.acquire({ environmentId, cwd, relativePath }, onPendingChange),
-    [environmentId, cwd, relativePath, onPendingChange],
+    () =>
+      fileSaveSessions.acquire(
+        { environmentId, cwd, relativePath },
+        onPendingChange,
+        asksOnChangedDisk,
+      ),
+    [environmentId, cwd, relativePath, onPendingChange, asksOnChangedDisk],
   );
 }
 

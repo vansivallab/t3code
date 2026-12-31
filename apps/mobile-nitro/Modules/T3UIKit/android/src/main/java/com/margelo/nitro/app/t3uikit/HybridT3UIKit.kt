@@ -1625,13 +1625,15 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
 
     private var jumpModifierReported = false
 
-    fun handleHardwareKeyEvent(event: KeyEvent): Boolean {
+    fun handleHardwareKeyEvent(event: KeyEvent, textFocused: Boolean = false): Boolean {
       trackJumpModifier(event)
       if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return false
       val callback = hardwareCommandCallback ?: return false
       if (enabledHardwareCommands.isEmpty()) return false
       val command = hardwareCommandFor(event) ?: return false
       if (!enabledHardwareCommands.contains(command)) return false
+      // A focused field keeps its own undo history.
+      if (textFocused && (command == "editUndo" || command == "editRedo")) return false
       callback.callAndForget(command)
       return true
     }
@@ -1699,6 +1701,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
           KeyEvent.KEYCODE_R -> "review"
           KeyEvent.KEYCODE_C -> "copyThreadReference"
           KeyEvent.KEYCODE_H -> "cycleHost"
+          KeyEvent.KEYCODE_Z -> "editRedo"
           else -> null
         }
       }
@@ -1708,6 +1711,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         KeyEvent.KEYCODE_F -> "focusSearch"
         KeyEvent.KEYCODE_LEFT_BRACKET -> "back"
         KeyEvent.KEYCODE_BACKSLASH -> "toggleSidebar"
+        KeyEvent.KEYCODE_Z -> "editUndo"
         in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 ->
           "thread.jump.${event.keyCode - KeyEvent.KEYCODE_1 + 1}"
         else -> null

@@ -4,7 +4,6 @@ import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 
 import { parseReviewInlineComments, relocateDraftReviewComments } from "./reviewCommentSelection";
 import { setComposerDraftContext, setComposerDraftText } from "../../state/use-composer-drafts";
-import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter";
 import { getCachedReviewParsedDiff } from "./reviewState";
 import {
   applyReviewDiffMetadata,
@@ -349,12 +348,6 @@ export function useReviewDiffData(input: {
         ? parsedDiff.fileCount - shownDiff.fileCount
         : 0,
   };
-  const nativeReviewDiffData = getCachedNativeReviewDiffData({
-    parsedDiff: fileFilter.parsed,
-    comments: selectedSectionInlineComments,
-    locale,
-    resolve: messages,
-  });
   const pendingReviewCommentCount = inlineReviewComments.length;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records review perf marks and diagnostic logs once a parsed diff has committed
@@ -384,7 +377,8 @@ export function useReviewDiffData(input: {
     loadVisibleFile,
     isPending: patches.some((patch) => patch?._tag === "Initial" || patch?.waiting),
     headerDiffSummary,
-    nativeReviewDiffData,
+    /** The section's draft comments, drawn into the native diff rows. */
+    inlineComments: selectedSectionInlineComments,
     pendingReviewCommentCount,
   };
 }

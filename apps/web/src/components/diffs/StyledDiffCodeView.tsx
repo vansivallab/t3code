@@ -1,6 +1,8 @@
+import { Editor, type EditorFactory } from "@pierre/diffs/edit";
 /* oxlint-disable eslint/no-restricted-imports -- This is the single styled adapter around Pierre's raw viewer. */
 import {
   CodeView,
+  EditProvider,
   type CodeViewHandle,
   type CodeViewProps,
   type ControlledCodeViewProps,
@@ -23,6 +25,10 @@ export const DIFF_VIEW_UNSAFE_CSS = diffThemeCss + "\n" + styledDiffCodeViewCss;
 const codeViewCss = DIFF_VIEW_UNSAFE_CSS + "\n" + diffLineLabelsCss;
 
 const SCREEN_READER_MAX_LINE_CHARS = 100_000;
+
+// Only items marked `edit` get an editor.
+const createDiffEditor: EditorFactory<unknown, undefined> = (editorType, options, editStateKey) =>
+  new Editor(editorType, options, editStateKey);
 
 /**
  * With an assistive app running, Chromium describes every row of a wrapped line before it paints:
@@ -92,41 +98,43 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
       onPointerDown={(event) => selection.press(event.currentTarget, event.nativeEvent)}
     >
       <DiffWorkerPoolProvider>
-        <CodeView<LAnnotation>
-          {...props}
-          style={{
-            ...props.style,
-            ["--diff-removed-label" as string]: JSON.stringify(removed),
-            ["--diff-added-label" as string]: JSON.stringify(added),
-          }}
-          {...(viewerRef ? { ref: viewerRef } : {})}
-          className={
-            className
-              ? `diff-render-surface [--code-background:var(--background)] outline-none ${className}`
-              : "diff-render-surface [--code-background:var(--background)] outline-none"
-          }
-          options={{
-            ...options,
-            onPostRender: (container, instance, phase) => {
-              noteLongLines(container);
-              if ("fileDiff" in instance) selection.onPostRender(container, instance, phase);
-              return onPostRender?.(container, instance, phase);
-            },
-            unsafeCSS: unsafeCSSExtra ? codeViewCss + "\n" + unsafeCSSExtra : codeViewCss,
-            itemMetrics: {
-              diffHeaderHeight: 32,
-              hunkSeparatorHeight: 24,
-              // Zero both spacing and paddingTop; Pierre's expanded-file fallback otherwise adds an 8px header
-              // gap.
-              spacing: 0,
-              paddingTop: 0,
-              // Include Pierre's 8px --diffs-gap-fallback in metrics or each expanded file loses a scrollable
-              // row.
-              paddingBottom: 8,
-            },
-            layout: { paddingTop: 0, paddingBottom: 0, gap: 0 },
-          }}
-        />
+        <EditProvider createEditor={createDiffEditor}>
+          <CodeView<LAnnotation>
+            {...props}
+            style={{
+              ...props.style,
+              ["--diff-removed-label" as string]: JSON.stringify(removed),
+              ["--diff-added-label" as string]: JSON.stringify(added),
+            }}
+            {...(viewerRef ? { ref: viewerRef } : {})}
+            className={
+              className
+                ? `diff-render-surface [--code-background:var(--background)] outline-none ${className}`
+                : "diff-render-surface [--code-background:var(--background)] outline-none"
+            }
+            options={{
+              ...options,
+              onPostRender: (container, instance, phase) => {
+                noteLongLines(container);
+                if ("fileDiff" in instance) selection.onPostRender(container, instance, phase);
+                return onPostRender?.(container, instance, phase);
+              },
+              unsafeCSS: unsafeCSSExtra ? codeViewCss + "\n" + unsafeCSSExtra : codeViewCss,
+              itemMetrics: {
+                diffHeaderHeight: 32,
+                hunkSeparatorHeight: 24,
+                // Zero both spacing and paddingTop; Pierre's expanded-file fallback otherwise adds an 8px header
+                // gap.
+                spacing: 0,
+                paddingTop: 0,
+                // Include Pierre's 8px --diffs-gap-fallback in metrics or each expanded file loses a scrollable
+                // row.
+                paddingBottom: 8,
+              },
+              layout: { paddingTop: 0, paddingBottom: 0, gap: 0 },
+            }}
+          />
+        </EditProvider>
       </DiffWorkerPoolProvider>
     </div>
   );

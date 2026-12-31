@@ -8,6 +8,7 @@ import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import type { DeviceServiceState } from "@t3tools/contracts/device";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import type { ServerSettings } from "@t3tools/contracts/settings";
@@ -132,6 +133,16 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     open(activeThreadRef, "diff");
   };
   const onToggleDiffStable = useStableCallback(onToggleDiff);
+  // The diff over the whole window, as a code review; again returns to the chat.
+  const reviewChanges = () => {
+    if (!activeThreadRef) return false;
+    const store = useRightPanelStore.getState();
+    if (diffOpen && rightPanelMaximized) return store.setMaximized(activeThreadRef, false);
+    if (!diffOpen && onToggleDiff() === false) return false;
+    requestWorkspaceFocus({ area: "panel" }, view.document);
+    if (!rightPanelOpen) store.requestMaximize(activeThreadRef);
+    else if (canMaximizeRightPanel) store.setMaximized(activeThreadRef, true);
+  };
   const createBrowserSurface = (profileId?: string, duplicateFrom?: PreviewSessionSnapshot) => {
     if (!activeThreadRef || !canOperatePreview) return;
     void addBrowserSurface({
@@ -340,6 +351,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       .openPullRequest(activeThreadRef, withPullRequestUrlHost(pullRequestPanelTarget));
   };
   const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
+  const onOpenTurnDiffStable = useStableCallback((runId: RunId) => {
+    if (!isServerThread || !activeThreadRef) return;
+    useDiffPanelStore.getState().selectTurn(activeThreadRef, runId);
+    useRightPanelStore.getState().open(activeThreadRef, "diff");
+    onDiffPanelOpen?.();
+  });
   const onOpenToolDiffStable = useStableCallback((target: ToolCallDiffTarget) => {
     if (!isServerThread || !activeThreadRef) return;
     useDiffPanelStore.getState().selectToolCall(activeThreadRef, target);
@@ -364,6 +381,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     },
     "threadPanel.toggle": () => toggleThreadPanel(),
     "diff.toggle": () => onToggleDiff(),
+    "diff.review": ({ event }) => {
+      if (!event.repeat) return reviewChanges();
+    },
   } satisfies ChatShortcutCommands;
 
   return {
@@ -383,6 +403,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     keepFileSurfaceStable,
     moveRightPanelSurfacesStable,
     onOpenToolDiffStable,
+    onOpenTurnDiffStable,
     onToggleDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,

@@ -59,6 +59,8 @@ public final class T3KeyboardCommandsView: ExpoView {
       ),
       enabledCommand("toggleSidebar", input: "\\", modifiers: .command, action: #selector(handleToggleSidebar), title: "Toggle Sidebar"),
       enabledCommand("cycleHost", input: "h", modifiers: [.command, .shift], action: #selector(cycleHost), title: "Next Machine"),
+      enabledCommand("editUndo", input: "z", modifiers: .command, action: #selector(editUndo), title: "Undo"),
+      enabledCommand("editRedo", input: "z", modifiers: [.command, .shift], action: #selector(editRedo), title: "Redo"),
     ].compactMap { $0 }
     if isPad {
       commands += (1...9).compactMap { index in
@@ -165,6 +167,8 @@ public final class T3KeyboardCommandsView: ExpoView {
   @objc private func copyThreadReference() { emit("copyThreadReference") }
   @objc private func handleToggleSidebar() { emit("toggleSidebar") }
   @objc private func cycleHost() { emit("cycleHost") }
+  @objc private func editUndo() { emit("editUndo") }
+  @objc private func editRedo() { emit("editRedo") }
 
   private func jumpModifierChanged(_ held: Bool) {
     if held, !enabledCommands.contains("thread.jump.1") { return }

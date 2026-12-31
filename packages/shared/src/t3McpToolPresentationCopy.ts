@@ -119,6 +119,7 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
   ["Clone a repository", msg("Clone a repository")],
   ["Prepare an attachment upload", msg("Prepare an attachment upload")],
   ["Discard a pending attachment", msg("Discard a pending attachment")],
+  ["Discard a file's changes", msg("Discard a file's changes")],
   ["Send attachments", msg("Send attachments")],
   ["Preview an HTML page", msg("Preview an HTML page")],
   ["Render an HTML page", msg("Render an HTML page")],

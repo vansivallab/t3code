@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.app.t3platform.HybridT3Platform
 import com.margelo.nitro.app.t3uikit.HybridT3UIKit
@@ -45,7 +46,7 @@ class MainActivity : NitroActivity() {
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (HybridT3UIKit.handleHardwareKeyEvent(event)) return true
+    if (HybridT3UIKit.handleHardwareKeyEvent(event, currentFocus is EditText)) return true
     return super.dispatchKeyEvent(event)
   }
 

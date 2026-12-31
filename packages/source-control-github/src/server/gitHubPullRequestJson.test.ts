@@ -386,6 +386,7 @@ describe("pull request detail decoding", () => {
             baseRef: null,
             reviewRequests: { nodes: [] },
             labels: { nodes: [] },
+            headDeployments: { nodes: [] },
             commits: {
               nodes: [
                 {
@@ -430,6 +431,47 @@ describe("pull request detail decoding", () => {
       expect(detail.canEditMaintainerEdits).toBe(allowed);
     },
   );
+
+  it("keeps the newest web deployment of each environment", () => {
+    const deployment = (environment: string, state: string, environmentUrl: string | null) => ({
+      environment,
+      latestStatus: { state, environmentUrl, updatedAt: "2026-07-05T00:00:00Z" },
+    });
+    const detail = detailOf([], {
+      headDeployments: {
+        nodes: [
+          {
+            commit: {
+              deployments: {
+                nodes: [
+                  deployment("pr-7", "IN_PROGRESS", null),
+                  deployment("pr-7", "SUCCESS", "https://pr-7.herokuapp.com"),
+                  deployment("pr-7", "INACTIVE", "https://old.herokuapp.com"),
+                  deployment("Preview", "FAILURE", "https://preview.vercel.app/"),
+                  deployment("unsafe", "SUCCESS", "javascript:alert(1)"),
+                  { environment: "none", latestStatus: null },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(detail.deployments).toEqual([
+      {
+        environment: "pr-7",
+        url: "https://pr-7.herokuapp.com",
+        state: "active",
+        updatedAt: "2026-07-05T00:00:00Z",
+      },
+      {
+        environment: "Preview",
+        url: "https://preview.vercel.app/",
+        state: "failure",
+        updatedAt: "2026-07-05T00:00:00Z",
+      },
+    ]);
+  });
 
   const detailJson = JSON.stringify({
     comments: [{ id: "c1", body: "second", createdAt: "2026-07-04T00:00:00Z" }],

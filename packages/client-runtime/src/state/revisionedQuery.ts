@@ -124,6 +124,8 @@ export const workingTreeStatusRevision = (status: VcsStatusResult | null | undef
         status.headSha,
         status.workingTree.insertions,
         status.workingTree.deletions,
+        // Line counts can stay put when a changed file changes again.
+        status.workingTree.contentDigest,
         status.workingTree.filesOmitted === true
           ? (status.workingTree.filesDigest ?? status.workingTree.fileCount ?? 0)
           : status.workingTree.files.map((file) => [file.path, file.insertions, file.deletions]),

@@ -8,6 +8,11 @@ import {
   type TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  EMPTY_REVIEW_VIEWED_FILES,
+  type ReviewViewedFiles,
+  setReviewFileViewed,
+} from "@t3tools/client-runtime/review-viewed-files";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -257,6 +262,30 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         branchBaseRefByThreadKey: state.branchBaseRefByThreadKey,
         gitRepositoryPathByThreadKey: state.gitRepositoryPathByThreadKey,
       }),
+    },
+  ),
+);
+
+interface DiffViewedFilesStoreState {
+  viewedFiles: ReviewViewedFiles;
+  setFileViewed: (key: string, identity: string, viewed: boolean) => void;
+}
+
+export const useDiffViewedFilesStore = create<DiffViewedFilesStoreState>()(
+  persist(
+    (set) => ({
+      viewedFiles: EMPTY_REVIEW_VIEWED_FILES,
+      setFileViewed: (key, identity, viewed) =>
+        set((state) => ({
+          viewedFiles: setReviewFileViewed(state.viewedFiles, key, identity, viewed),
+        })),
+    }),
+    {
+      name: "t3code:diff-viewed-files:v1",
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+      ),
+      partialize: (state) => ({ viewedFiles: state.viewedFiles }),
     },
   ),
 );

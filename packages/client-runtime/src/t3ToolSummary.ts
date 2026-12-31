@@ -831,6 +831,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "review-discard": {
+      const count = countEntities(entityIds("path"));
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Discarded changes to ${{ count }} file`,
+                other: part`Discarded changes to ${{ count }} files`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to discard changes to ${{ count }} file`,
+                other: part`Tried to discard changes to ${{ count }} files`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "watch-pr": {
       const count = selected.length;
       label = done

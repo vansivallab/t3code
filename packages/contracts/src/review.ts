@@ -4,7 +4,7 @@ import { GitCommandError } from "./git.ts";
 import { VcsError } from "./vcs.ts";
 
 // An object id or HEAD, never an option-looking ref, since it is passed to git as a revision.
-const ReviewMergeBase = Schema.String.check(
+export const ReviewMergeBase = Schema.String.check(
   Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64}|HEAD)$/),
 );
 
@@ -129,6 +129,25 @@ export const ReviewDiffFileContentsResult = Schema.Struct({
   newContents: Schema.String,
 });
 export type ReviewDiffFileContentsResult = typeof ReviewDiffFileContentsResult.Type;
+
+/**
+ * Puts one file back the way it was at the diff's base: HEAD for uncommitted changes, the merge
+ * base for branch changes. The file is deleted when the base did not have it.
+ */
+const ReviewDiscardFile = {
+  cwd: NonBlankString,
+  path: Schema.NonEmptyString,
+  previousPath: Schema.NullOr(Schema.NonEmptyString),
+};
+export const ReviewDiscardFileChangesInput = Schema.Union([
+  Schema.Struct({ ...ReviewDiscardFile, sourceKind: Schema.Literal("working-tree") }),
+  Schema.Struct({
+    ...ReviewDiscardFile,
+    sourceKind: Schema.Literal("branch-range"),
+    mergeBase: ReviewMergeBase,
+  }),
+]);
+export type ReviewDiscardFileChangesInput = typeof ReviewDiscardFileChangesInput.Type;
 
 export const ReviewDiffPreviewResult = Schema.Struct({
   cwd: NonBlankString,

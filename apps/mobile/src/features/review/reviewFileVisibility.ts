@@ -1,6 +1,15 @@
+import {
+  countReviewFilesViewed,
+  isReviewFileViewed,
+  reviewFileIdentity,
+  reviewViewedFileKey,
+  setReviewFileViewed,
+  type ReviewViewedFiles,
+} from "@t3tools/client-runtime/review-viewed-files";
+import type { ReviewDiffFileStat } from "@t3tools/contracts/review";
 import { useCallback, useMemo } from "react";
 
-import { updateReviewExpandedFileIds, updateReviewViewedFileIds } from "./reviewState";
+import { updateReviewExpandedFileIds } from "./reviewState";
 import type { ReviewRenderableFile } from "./reviewModel";
 
 // File ids are scoped to one diff text, so a refresh renames every file. Expansion is
@@ -24,29 +33,6 @@ function getExpandedReviewFileKeys(
   if (storedKeys === undefined) return keys;
   const stored = new Set(storedKeys);
   return keys.filter((key) => stored.has(key));
-}
-
-function getValidReviewFileIds(
-  files: ReadonlyArray<ReviewRenderableFile>,
-  fileIds: ReadonlyArray<string> | undefined,
-): ReadonlyArray<string> {
-  if (fileIds === undefined) {
-    return files.map((file) => file.id);
-  }
-
-  const fileIdSet = new Set(files.map((file) => file.id));
-  return fileIds.filter((id) => fileIdSet.has(id));
-}
-
-function getValidExplicitReviewFileIds(
-  files: ReadonlyArray<ReviewRenderableFile>,
-  fileIds: ReadonlyArray<string> | undefined,
-): ReadonlyArray<string> {
-  if (fileIds === undefined) {
-    return [];
-  }
-
-  return getValidReviewFileIds(files, fileIds);
 }
 
 function toggleReviewFileId(fileIds: ReadonlyArray<string>, fileId: string): ReadonlyArray<string> {
@@ -76,10 +62,21 @@ export function useReviewFileVisibility(input: {
   /** Every file of the section; `files` is part of it under a repository filter. */
   readonly sectionFiles: ReadonlyArray<ReviewRenderableFile>;
   readonly cachedExpandedFileIds: ReadonlyArray<string> | undefined;
-  readonly cachedViewedFileIds: ReadonlyArray<string> | undefined;
+  /** A Git diff's per-file stats, whose fingerprints tell when a viewed file changed. */
+  readonly fileStats: ReadonlyArray<ReviewDiffFileStat> | undefined;
+  readonly viewedFiles: ReviewViewedFiles;
+  readonly updateViewedFiles: (update: (current: ReviewViewedFiles) => ReviewViewedFiles) => void;
 }) {
-  const { cachedExpandedFileIds, cachedViewedFileIds, files, sectionFiles, sectionId, threadKey } =
-    input;
+  const {
+    cachedExpandedFileIds,
+    fileStats,
+    files,
+    sectionFiles,
+    sectionId,
+    threadKey,
+    updateViewedFiles,
+    viewedFiles,
+  } = input;
 
   const expansionKeys = useMemo(() => getReviewFileExpansionKeys(files), [files]);
   // Nothing stored means every file is expanded, which the first change has to write down.
@@ -93,9 +90,27 @@ export function useReviewFileVisibility(input: {
       .filter((_, index) => expandedKeys.has(expansionKeys[index]!))
       .map((file) => file.id);
   }, [cachedExpandedFileIds, expansionKeys, files]);
+  const viewMarks = useMemo(() => {
+    const marks = new Map<string, { readonly key: string; readonly identity: string }>();
+    if (!threadKey || !sectionId) return marks;
+    const statsByPath = new Map(fileStats?.map((stat) => [stat.path, stat]));
+    for (const file of files) {
+      marks.set(file.id, {
+        key: reviewViewedFileKey(`${threadKey}:${sectionId}`, file.path),
+        identity: reviewFileIdentity(statsByPath.get(file.path) ?? file),
+      });
+    }
+    return marks;
+  }, [fileStats, files, sectionId, threadKey]);
   const viewedFileIds = useMemo(
-    () => getValidExplicitReviewFileIds(files, cachedViewedFileIds),
-    [cachedViewedFileIds, files],
+    () =>
+      files
+        .filter((file) => {
+          const mark = viewMarks.get(file.id);
+          return mark !== undefined && isReviewFileViewed(viewedFiles, mark.key, mark.identity);
+        })
+        .map((file) => file.id),
+    [files, viewMarks, viewedFiles],
   );
   const collapsedFileIds = useMemo(() => {
     const expandedFileIdSet = new Set(expandedFileIds);
@@ -134,13 +149,13 @@ export function useReviewFileVisibility(input: {
         return;
       }
 
+      const mark = viewMarks.get(fileId);
+      if (mark === undefined) {
+        return;
+      }
       const shouldCollapse = !viewedFileIds.includes(fileId);
-      updateReviewViewedFileIds(threadKey, sectionId, (existing) =>
-        withStoredOutsideView(
-          files.map((file) => file.id),
-          existing,
-          toggleReviewFileId(getValidExplicitReviewFileIds(files, existing), fileId),
-        ),
+      updateViewedFiles((current) =>
+        setReviewFileViewed(current, mark.key, mark.identity, shouldCollapse),
       );
 
       const key = expansionKeys[files.findIndex((file) => file.id === fileId)];
@@ -154,13 +169,29 @@ export function useReviewFileVisibility(input: {
         );
       }
     },
-    [expansionKeys, files, sectionExpansionKeys, sectionId, threadKey, viewedFileIds],
+    [
+      expansionKeys,
+      files,
+      sectionExpansionKeys,
+      sectionId,
+      threadKey,
+      updateViewedFiles,
+      viewMarks,
+      viewedFileIds,
+    ],
   );
+
+  const countViewedFiles = (shown: ReadonlyArray<ReviewRenderableFile>) =>
+    countReviewFilesViewed(
+      viewedFiles,
+      shown.flatMap((file) => viewMarks.get(file.id) ?? []),
+    );
 
   return {
     expandedFileIds,
     viewedFileIds,
     collapsedFileIds,
+    countViewedFiles,
     toggleExpandedFile,
     toggleViewedFile,
   };

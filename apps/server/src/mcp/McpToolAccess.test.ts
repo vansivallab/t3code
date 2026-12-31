@@ -291,6 +291,10 @@ const ProbeToolkit = Toolkit.make(
     ...probe,
     parameters: Schema.Struct({ threadId: Schema.optional(ThreadId) }),
   }),
+  Tool.make("writes_threads_full_access", {
+    ...probe,
+    parameters: Schema.Struct({ threadId: Schema.optional(ThreadId) }),
+  }),
   Tool.make("starts_threads", {
     ...probe,
     parameters: Schema.Struct({
@@ -311,6 +315,11 @@ const probeHandlers: McpToolAccess.Handlers<typeof ProbeToolkit.tools> = {
   writes_threads: McpToolAccess.writesThreads(
     (input) => [input.threadId],
     () => ran,
+  ),
+  writes_threads_full_access: McpToolAccess.writesThreads(
+    (input) => [input.threadId],
+    () => ran,
+    { fullAccessTo: "drive the probe" },
   ),
   starts_threads: McpToolAccess.startsThreads(
     (input) => input,
@@ -356,6 +365,7 @@ export const refusedAtCompileTime = () => {
       writes: unchecked,
       writes_with_capability: unchecked,
       writes_threads: unchecked,
+      writes_threads_full_access: unchecked,
       starts_threads: unchecked,
       writes_environment: unchecked,
       writes_owner_work: unchecked,
@@ -480,6 +490,15 @@ it.layer(probeServer())("local tool access", (it) => {
       "runtime_mode_escalation_denied",
     ],
     ["writes_threads", supervised, { threadId: "thread:missing" }, "ran"],
+    // Discarding a checkout's files is no edit an agent's sandbox sees.
+    ["writes_threads_full_access", supervised, {}, "capability_denied"],
+    [
+      "writes_threads_full_access",
+      supervisedClient,
+      { threadId: planThreadId },
+      "capability_denied",
+    ],
+    ["writes_threads_full_access", fullAccess, { threadId: supervisedThreadId }, "ran"],
 
     ["starts_threads", supervised, {}, "approval-required/default"],
     [

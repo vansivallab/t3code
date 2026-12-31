@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { EventId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ReviewDiscardFileChangesInput } from "@t3tools/contracts/review";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ServerConfig from "../config.ts";
@@ -350,6 +351,97 @@ describe("ReviewService", () => {
         const error = yield* review(cwd).pipe(Effect.flip);
         assert.strictEqual(error._tag, "VcsRepositoryDetectionError");
       }
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("discards one file back to the diff's base, deleting files the base lacked", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-base-" });
+      const repo = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-discard-" });
+      const git = (...args: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const driver = yield* GitVcsDriver.GitVcsDriver;
+          return yield* driver.execute({ operation: "ReviewService.test.git", cwd: repo, args });
+        }).pipe(
+          Effect.provide(
+            GitVcsDriver.layer.pipe(
+              Layer.provide(ServerConfig.layerTest(repo, baseDir)),
+              Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        );
+      const commit = (message: string) =>
+        git(
+          "-c",
+          "user.name=Review",
+          "-c",
+          "user.email=review@example.test",
+          "commit",
+          "-qm",
+          message,
+        );
+      const read = (name: string) => fs.readFileString(`${repo}/${name}`);
+      const discard = (input: ReviewDiscardFileChangesInput) =>
+        Effect.gen(function* () {
+          const service = yield* ReviewService.ReviewService;
+          yield* service.discardFileChanges(input);
+        }).pipe(Effect.provide(layer({ workspaceRoot: repo, baseDir })));
+
+      yield* git("init", "-q", "-b", "main");
+      yield* fs.writeFileString(`${repo}/a.txt`, "base\n");
+      yield* fs.writeFileString(`${repo}/*.txt`, "star\n");
+      yield* git("add", "-A");
+      yield* commit("base");
+      const mergeBase = (yield* git("rev-parse", "HEAD")).stdout.trim();
+
+      yield* fs.writeFileString(`${repo}/a.txt`, "edited\n");
+      yield* fs.writeFileString(`${repo}/*.txt`, "edited\n");
+      yield* fs.writeFileString(`${repo}/new.txt`, "new\n");
+      yield* git("add", "new.txt");
+      yield* fs.writeFileString(`${repo}/new.txt`, "new, edited after staging\n");
+      yield* discard({ cwd: repo, path: "*.txt", previousPath: null, sourceKind: "working-tree" });
+      assert.strictEqual(yield* read("*.txt"), "star\n");
+      assert.strictEqual(yield* read("a.txt"), "edited\n");
+      yield* discard({
+        cwd: repo,
+        path: "new.txt",
+        previousPath: null,
+        sourceKind: "working-tree",
+      });
+      assert.isFalse(yield* fs.exists(`${repo}/new.txt`));
+
+      yield* fs.writeFileString(`${repo}/.gitignore`, "*.log\n");
+      yield* fs.writeFileString(`${repo}/kept.log`, "tracked despite the ignore rule\n");
+      yield* git("add", "-A");
+      yield* git("add", "-f", "kept.log");
+      yield* commit("branch work");
+      const missingBase = yield* discard({
+        cwd: repo,
+        path: "a.txt",
+        previousPath: null,
+        sourceKind: "branch-range",
+        mergeBase: "0123456789abcdef0123456789abcdef01234567",
+      }).pipe(Effect.flip);
+      assert.strictEqual(missingBase._tag, "GitCommandError");
+      assert.strictEqual(yield* read("a.txt"), "edited\n");
+      yield* discard({
+        cwd: repo,
+        path: "kept.log",
+        previousPath: null,
+        sourceKind: "branch-range",
+        mergeBase,
+      });
+      assert.isFalse(yield* fs.exists(`${repo}/kept.log`));
+      yield* discard({
+        cwd: repo,
+        path: "a.txt",
+        previousPath: null,
+        sourceKind: "branch-range",
+        mergeBase,
+      });
+      assert.strictEqual(yield* read("a.txt"), "base\n");
+      assert.strictEqual((yield* git("status", "--porcelain")).stdout, "M  a.txt\nD  kept.log\n");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

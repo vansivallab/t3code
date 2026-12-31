@@ -433,6 +433,8 @@ import {
   findLatestTurnChangingFile,
   type ThreadCheckpointSummary,
 } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { turnChanges, turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
+import { PullRequestDiffStats } from "../pull-requests/PullRequestPresentation";
 import { getReviewSectionIdForCheckpoint } from "../review/reviewModel";
 import { setReviewSelectedSectionIdForThread } from "../review/reviewState";
 import { mediaLibraryKind } from "../../lib/saveToMediaLibrary";
@@ -692,6 +694,59 @@ function AssistantShareButton(props: {
         tintColor={props.iconColor}
         type="monochrome"
       />
+    </Pressable>
+  );
+}
+
+/**
+ * What the reply's turn changed, in one line; opens that turn in the review. A leaf of its own so
+ * checkpoint updates re-render only this button, not the message row.
+ */
+function AssistantTurnChangesButton(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly messageId: MessageId;
+  readonly iconColor: ColorValue;
+  readonly buttonSize: number;
+  readonly iconSize: number;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const summaries = useAtomValue(environmentThreadDetails.checkpointSummariesAtom(props.threadRef));
+  const summary = summaries.findLast((entry) => entry.assistantMessageId === props.messageId);
+  if (!summary || !turnHasChanges(summary)) return null;
+  const { count, additions, deletions } = turnChanges(summary).totals;
+  const filesLabel = gt`${plural({ count }, { one: part`${{ count }} file`, other: part`${{ count }} files` })}`;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={filesLabel}
+      accessibilityHint={gt`Show the changes from this turn`}
+      hitSlop={4}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        setReviewSelectedSectionIdForThread(
+          props.threadRef,
+          getReviewSectionIdForCheckpoint(summary),
+        );
+        navigation.navigate("ThreadReview", {
+          ...props.threadRef,
+          turnCount: summary.checkpointTurnCount,
+        });
+      }}
+      className="h-7 flex-row items-center gap-1.5 px-1.5 active:opacity-60"
+      style={Platform.OS === "android" ? { height: props.buttonSize } : undefined}
+    >
+      <SymbolView
+        name="file.diff"
+        size={props.iconSize}
+        tintColor={props.iconColor}
+        type="monochrome"
+      />
+      <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+        {filesLabel}
+      </Text>
+      <PullRequestDiffStats additions={additions} deletions={deletions} />
     </Pressable>
   );
 }
@@ -2255,6 +2310,11 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
   const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
   const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
+  // Inherited history (a side chat's parent) changed its source thread, so its diff is there.
+  const turnChangesRef =
+    detailRef && message.projectedItem
+      ? scopeThreadRef(props.environmentId, message.projectedItem.sourceThreadId)
+      : detailRef;
   const enterAnimated = isFreshTimestamp(message.createdAt);
   const content = (
     <Animated.View
@@ -2290,6 +2350,15 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
       />
       {showAssistantMeta ? (
         <View className="mt-1 flex-row items-center gap-1">
+          {turnChangesRef && !message.streaming ? (
+            <AssistantTurnChangesButton
+              threadRef={turnChangesRef}
+              messageId={message.id}
+              iconColor={iconSubtleColor}
+              buttonSize={props.replyActionSize.button}
+              iconSize={props.replyActionSize.icon}
+            />
+          ) : null}
           <CopyTextButton
             accessibilityLabel={m(msg("Copy message"))}
             text={renderedText}
