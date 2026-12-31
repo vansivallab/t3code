@@ -47,7 +47,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { type Theme, useTheme } from "../../ui/theme.ts";
-import { alert, confirmAction, hideToast, showAlert, showToast } from "../../ui/uikit.ts";
+import { alert, confirmAction, showAlert, showToast } from "../../ui/uikit.ts";
 import {
   changeRequestTerm,
   changeRequestTermKind,
@@ -103,13 +103,13 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function showAddedToComposer() {
   clearTimeout(toastTimer);
-  showToast({
+  const hide = showToast({
     message: `${mNow(msg("Added to the composer"))}\n${mNow(msg("The task is in the composer. Read it over, then send."))}`,
     actionTitle: "",
     onAction: () => {},
     onDismiss: () => clearTimeout(toastTimer),
   });
-  toastTimer = setTimeout(hideToast, 4_000);
+  toastTimer = setTimeout(hide, 4_000);
 }
 
 /**

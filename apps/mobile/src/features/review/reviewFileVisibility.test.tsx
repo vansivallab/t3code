@@ -43,6 +43,7 @@ function visibility(
         fileStats: undefined,
         viewedFiles: {},
         updateViewedFiles: () => undefined,
+        startsFolded: false,
       }),
     );
     return null;

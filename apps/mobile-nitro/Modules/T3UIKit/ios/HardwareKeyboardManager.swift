@@ -67,6 +67,7 @@ public final class T3HardwareKeyboardManager {
     add("cycleHost", "h", [.command, .shift], "Next Machine")
     add("editUndo", "z", .command, "Undo")
     add("editRedo", "z", [.command, .shift], "Redo")
+    add("arrangeThreads", "o", [.command, .alternate], "Arrange Threads")
     for index in 1...9 {
       add("thread.jump.\(index)", String(index), .command, "Go to Thread \(index)")
     }

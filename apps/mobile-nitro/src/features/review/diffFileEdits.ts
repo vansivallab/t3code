@@ -27,10 +27,11 @@ import { useEffect } from "react";
 import { m } from "../../i18n/messages.ts";
 import { t3Platform, toArrayBuffer } from "../../platform/native.ts";
 import { commandError } from "../../state/forge.ts";
+import { readPreferences } from "../../state/preferences.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { reviewEnvironment } from "../../state/review.ts";
-import { hideToast, showToast } from "../../ui/uikit.ts";
+import { showToast } from "../../ui/uikit.ts";
 
 /** A diff whose new side is the working tree, so its files can be edited and saved. */
 export interface DiffEditTarget {
@@ -125,14 +126,24 @@ export async function writeDiffFileContents(
   return { kind: "failed", message: commandError(result) ?? "" };
 }
 
+/** The Git diff the review shows. A refresh reaches it only through the same input. */
+export function gitDiffPreview(
+  input: Pick<DiffEditTarget, "environmentId" | "cwd" | "sourceKind">,
+  ignoreWhitespace: boolean,
+) {
+  return reviewEnvironment.diffPreview({
+    environmentId: input.environmentId,
+    input: {
+      cwd: input.cwd,
+      sourceKind: input.sourceKind,
+      ...(ignoreWhitespace ? { ignoreWhitespace } : {}),
+    },
+  });
+}
+
 /** Refetches the diff, so its files and line counts follow what was written. */
 export function refreshDiffEditPreview(target: DiffEditTarget) {
-  appAtomRegistry.refresh(
-    reviewEnvironment.diffPreview({
-      environmentId: target.environmentId,
-      input: { cwd: target.cwd, sourceKind: target.sourceKind },
-    }),
-  );
+  appAtomRegistry.refresh(gitDiffPreview(target, readPreferences().diffIgnoreWhitespace));
 }
 
 // Null until the stored history is read. Kept while the app runs: an editor and the review it
@@ -233,7 +244,7 @@ function forgetChangedFile(scope: string, step: DiffEditStep) {
   // The file changed since this step, so replaying it would overwrite that change.
   writeDiffEditTimeline(scope, forgetDiffEditFile(readDiffEditTimeline(scope), step.fileKey));
   clearTimeout(toastTimer);
-  showToast({
+  const hide = showToast({
     message: m(
       msg`${{ path: step.filePath }} changed since your edit, so it can't be undone here.`,
     ),
@@ -241,7 +252,7 @@ function forgetChangedFile(scope: string, step: DiffEditStep) {
     onAction: () => {},
     onDismiss: () => clearTimeout(toastTimer),
   });
-  toastTimer = setTimeout(hideToast, 4_000);
+  toastTimer = setTimeout(hide, 4_000);
 }
 
 const stepping = new Set<string>();

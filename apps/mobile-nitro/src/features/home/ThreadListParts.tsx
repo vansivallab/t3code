@@ -35,7 +35,7 @@ import { useTheme, type Theme } from "../../ui/theme.ts";
 import { alert } from "../../ui/uikit.ts";
 import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
 import { warmThread } from "../../state/threads.ts";
-import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
+import { ThreadGroupIcon } from "./ThreadGroupEditSheet.tsx";
 import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge.tsx";
 import { ThreadLabelBadge } from "./ThreadLabelBadge.tsx";
 import {
@@ -437,16 +437,6 @@ export function ThreadGroupHeader(props: {
         paddingRight: sidebarPane ? 12 : 4,
       }}
     >
-      {heading.group.icon && heading.group.icon.kind !== "emoji" ? (
-        <ThreadGroupTint
-          color={heading.group.icon.color}
-          heading
-          // No row follows a heading whose lead is its only member, or whose open lead stays folded.
-          end={
-            heading.count === 0 || (heading.collapsed && (!heading.active || heading.leadSelected))
-          }
-        />
-      ) : null}
       <ContextMenu items={contextMenuItems} onSelect={handleMenuAction} layout={GROUP_TITLE_LAYOUT}>
         {lead ? (
           <View

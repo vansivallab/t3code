@@ -35,7 +35,6 @@ import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Si
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
@@ -53,7 +52,6 @@ import {
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { ThreadGroupIcon } from "../ProjectFavicon";
-import { projectIconTintClassName } from "../../projectIconColors";
 import {
   animateSidebarLayoutChanges,
   resolveThreadLastVisitedAt,
@@ -111,6 +109,7 @@ interface Outline {
 const HEADING_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
   input: 0,
   approval: 1,
+  action: 2,
   request: 2,
   limited: 2,
   failed: 3,
@@ -311,7 +310,6 @@ export function SidebarThreadGroup(props: {
   /** Read when the menu opens: the projects and machines a new thread in the group can start in. */
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
-  tint: ProjectIconColor | undefined;
   /** The open thread is the group's lead. */
   leadSelected: boolean;
   /** Opens the lead, as a click on its row would. */
@@ -455,12 +453,6 @@ export function SidebarThreadGroup(props: {
       className={cn(
         "group/thread-group relative flex shrink-0 list-none items-center pt-1",
         lead?.label?.text ? "h-11" : "h-9",
-        props.tint &&
-          cn(
-            "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
-            (collapsed || rows.length === 0) && "before:rounded-b-md",
-            projectIconTintClassName(props.tint),
-          ),
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
       style={{

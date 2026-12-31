@@ -28,9 +28,8 @@ function getReviewFileExpansionKeys(
 
 function getExpandedReviewFileKeys(
   keys: ReadonlyArray<string>,
-  storedKeys: ReadonlyArray<string> | undefined,
+  storedKeys: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
-  if (storedKeys === undefined) return keys;
   const stored = new Set(storedKeys);
   return keys.filter((key) => stored.has(key));
 }
@@ -66,30 +65,39 @@ export function useReviewFileVisibility(input: {
   readonly fileStats: ReadonlyArray<ReviewDiffFileStat> | undefined;
   readonly viewedFiles: ReviewViewedFiles;
   readonly updateViewedFiles: (update: (current: ReviewViewedFiles) => ReviewViewedFiles) => void;
+  /** Files start folded, except the one the diff was opened at. */
+  readonly startsFolded: boolean;
+  readonly openedPath?: string | undefined;
 }) {
   const {
     cachedExpandedFileIds,
     fileStats,
     files,
+    openedPath,
     sectionFiles,
     sectionId,
+    startsFolded,
     threadKey,
     updateViewedFiles,
     viewedFiles,
   } = input;
 
   const expansionKeys = useMemo(() => getReviewFileExpansionKeys(files), [files]);
-  // Nothing stored means every file is expanded, which the first change has to write down.
-  const sectionExpansionKeys = useMemo(
-    () => getReviewFileExpansionKeys(sectionFiles),
-    [sectionFiles],
-  );
+  // Nothing stored means every file is as it starts, which the first change has to write down.
+  const sectionExpansionKeys = useMemo(() => {
+    const keys = getReviewFileExpansionKeys(sectionFiles);
+    return startsFolded
+      ? keys.filter((_, index) => sectionFiles[index]!.path === openedPath)
+      : keys;
+  }, [openedPath, sectionFiles, startsFolded]);
   const expandedFileIds = useMemo(() => {
-    const expandedKeys = new Set(getExpandedReviewFileKeys(expansionKeys, cachedExpandedFileIds));
+    const expandedKeys = new Set(
+      getExpandedReviewFileKeys(expansionKeys, cachedExpandedFileIds ?? sectionExpansionKeys),
+    );
     return files
       .filter((_, index) => expandedKeys.has(expansionKeys[index]!))
       .map((file) => file.id);
-  }, [cachedExpandedFileIds, expansionKeys, files]);
+  }, [cachedExpandedFileIds, expansionKeys, files, sectionExpansionKeys]);
   const viewMarks = useMemo(() => {
     const marks = new Map<string, { readonly key: string; readonly identity: string }>();
     if (!threadKey || !sectionId) return marks;

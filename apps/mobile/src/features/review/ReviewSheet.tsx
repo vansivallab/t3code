@@ -64,6 +64,7 @@ import {
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
+import { reviewSectionForRepository } from "@t3tools/client-runtime/state/thread-repositories";
 import { useReviewCacheForThread, useReviewViewedFiles } from "./reviewState";
 import { reviewEnvironment } from "../../state/review";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -80,6 +81,8 @@ import {
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useReviewDiffData } from "./useReviewDiffData";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
+import { useDiffColorOverrides } from "../diffs/useDiffColorOverrides";
+import { diffFilesCollapsedAtom } from "../../state/diff-preferences";
 import { useReviewFileVisibility } from "./reviewFileVisibility";
 import { useReviewSections } from "./useReviewSections";
 import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
@@ -105,6 +108,8 @@ function ReviewHeader(
     readonly sectionMenu: ReturnType<typeof buildReviewSectionMenu>;
     readonly showSectionToolbar: boolean;
     readonly showChangedFilesToggle: boolean;
+    readonly gitChoices: ReturnType<typeof useReviewSections>["gitChoices"];
+    readonly onSelectGitRepository: (path: string | null) => void;
     readonly selectedRepositoryKey: string | null;
     readonly onSelectRepository: (key: string | null) => void;
     readonly fileFilter: ReturnType<typeof useHideTestFilesPreference>;
@@ -171,7 +176,7 @@ function ReviewHeader(
           : []),
       ]}
       menus={[
-        ...(presentation.gitMenu ? [presentation.gitMenu] : []),
+        ...(presentation.gitMenu && props.selectedThreadCwd !== null ? [presentation.gitMenu] : []),
         ...(props.showSectionToolbar
           ? [
               {
@@ -217,6 +222,20 @@ function ReviewHeader(
                             subtitle: section.subtitle ?? undefined,
                             selected: section.id === props.selectedSection?.id,
                             onPress: () => props.onSelectSection(section.id),
+                          })),
+                        },
+                      ]
+                    : []),
+                  ...(props.gitChoices.length > 0 && !props.selectedSection?.repositoryGroups
+                    ? [
+                        {
+                          id: "git-repositories",
+                          title: gt`Repositories`,
+                          items: props.gitChoices.map((choice) => ({
+                            id: `git-repository:${choice.repositoryPath ?? ""}`,
+                            title: choice.name,
+                            selected: choice.selected && props.selectedSection?.kind !== "turn",
+                            onPress: () => props.onSelectGitRepository(choice.repositoryPath),
                           })),
                         },
                       ]
@@ -420,6 +439,7 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
 }) {
   const gt = useGT();
   const { file, selected, viewed, onSelectFile, onToggleViewed, onDiscard, onEdit } = props;
+  const diffColors = useDiffColorOverrides();
   const handlePress = () => {
     onSelectFile(selected ? null : file.id);
   };
@@ -471,12 +491,18 @@ const ReviewFileNavigatorRow = function ReviewFileNavigatorRow(props: {
             {file.additions > 0 || file.deletions > 0 ? (
               <View className="mt-1 flex-row gap-2">
                 {file.additions > 0 ? (
-                  <Text className="text-2xs font-t3-bold text-adaptive-emerald-700-300">
+                  <Text
+                    className="text-2xs font-t3-bold text-adaptive-emerald-700-300"
+                    style={diffColors && { color: diffColors.addText }}
+                  >
                     +{formatDiffCount(file.additions)}
                   </Text>
                 ) : null}
                 {file.deletions > 0 ? (
-                  <Text className="text-2xs font-t3-bold text-adaptive-rose-700-300">
+                  <Text
+                    className="text-2xs font-t3-bold text-adaptive-rose-700-300"
+                    style={diffColors && { color: diffColors.deleteText }}
+                  >
                     −{formatDiffCount(file.deletions)}
                   </Text>
                 ) : null}
@@ -635,6 +661,7 @@ function ReviewFileNavigator({
 type ReviewSheetProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly repositoryPath?: string;
   /** A turn's changed file to open at, from a chat file link's Open diff. */
   readonly turnCount?: number;
   readonly path?: string;
@@ -660,13 +687,19 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const { draftMessage, draftContext } = useThreadDraftForThread({ environmentId, threadId });
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
   const { selectedThreadCwd } = useSelectedThreadWorktree();
+  const [gitRepositoryPath, setGitRepositoryPath] = useState<string | null>(
+    props.route.params.repositoryPath ?? null,
+  );
   const topContentInset = useContentTopInset();
   const bottomContentInset = useSheetContentBottomInset();
 
   const {
     error,
     reviewSections,
-    selectedSection,
+    gitChoices,
+    gitRepository,
+    gitCwd,
+    selectedSection: activeSection,
     refreshSelectedSection,
     selectSection,
     isSelectedSectionPending,
@@ -675,10 +708,14 @@ export function ReviewSheet(props: ReviewSheetProps) {
     environmentId,
     threadId,
     reviewCache,
+    repositoryPath: gitRepositoryPath,
   });
+  const selectedSection =
+    activeSection === null ? null : reviewSectionForRepository(activeSection, gitRepository);
+  const gitRepositoryName = activeSection?.kind === "turn" ? null : gitRepository?.name;
   useReviewDiffPrewarming({
     threadKey: reviewCache.threadKey,
-    sections: reviewSections,
+    sections: reviewSections.map((section) => reviewSectionForRepository(section, gitRepository)),
     selectedSectionId: selectedSection?.id ?? null,
   });
   const [repositorySelection, setRepositorySelection] = useState<{
@@ -710,7 +747,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   } = useReviewDiffData({
     threadKey: reviewCache.threadKey,
     environmentId,
-    cwd: selectedThreadCwd,
+    cwd: gitCwd,
     selectedSection,
     draftMessage,
     draftContext,
@@ -759,6 +796,8 @@ export function ReviewSheet(props: ReviewSheetProps) {
     fileStats: selectedSection?.files,
     viewedFiles,
     updateViewedFiles,
+    startsFolded: useAtomValue(diffFilesCollapsedAtom),
+    openedPath: initialFilePath,
   });
   const { collapsedFileIds, toggleExpandedFile, toggleViewedFile, viewedFileIds } = fileVisibility;
   // Viewed files go last in both the changed-files list and the diff, so what is left comes first.
@@ -798,7 +837,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
       : selectedSection?.kind === "branch-range" && selectedSection.source?.mergeBase
         ? ({ sourceKind: "branch-range", mergeBase: selectedSection.source.mergeBase } as const)
         : null;
-  const discardCwd = canDiscardChanges && discardSource !== null ? selectedThreadCwd : null;
+  const discardCwd = canDiscardChanges && discardSource !== null ? gitCwd : null;
   const handleDiscardFile = (fileId: string) => {
     const file = reviewFiles.find((candidate) => candidate.id === fileId);
     if (!file || discardCwd === null || discardSource === null) return;
@@ -833,20 +872,20 @@ export function ReviewSheet(props: ReviewSheetProps) {
   };
   const canWriteFiles = useAtomValue(projectEnvironment.writeFile.permissionAtom(environmentId));
   const editStatus = useEnvironmentQuery(
-    canWriteFiles && selectedThreadCwd !== null
-      ? vcsEnvironment.status({ environmentId, input: { cwd: selectedThreadCwd } })
+    canWriteFiles && gitCwd !== null
+      ? vcsEnvironment.status({ environmentId, input: { cwd: gitCwd, includeRemote: false } })
       : null,
   ).data;
   // The same diffs Discard offers: their new side is the working tree, so a save changes them.
   const editTarget: ReviewEditTarget | null =
     canWriteFiles &&
-    selectedThreadCwd !== null &&
+    gitCwd !== null &&
     reviewCache.threadKey !== null &&
     selectedSection?.source !== undefined &&
     discardSource !== null
       ? {
           environmentId,
-          cwd: selectedThreadCwd,
+          cwd: gitCwd,
           sourceKind: discardSource.sourceKind,
           baseRef: selectedSection.source.baseRef,
           headRef: selectedSection.source.headRef,
@@ -854,26 +893,22 @@ export function ReviewSheet(props: ReviewSheetProps) {
           scope: reviewEditScope({
             threadKey: reviewCache.threadKey,
             sectionId: selectedSection.id,
-            cwd: selectedThreadCwd,
+            cwd: gitCwd,
           }),
         }
       : null;
   const canEditFiles = editTarget !== null;
   // Deleted files have nothing to edit, and binary files are not text to type in.
-  const editableFileIds = useMemo(
-    () =>
-      new Set(
-        canEditFiles
-          ? reviewFiles
-              .filter((file) => {
-                if (file.changeType === "deleted") return false;
-                const preview = getReviewFilePreviewState(file, m);
-                return preview.kind !== "suppressed" || preview.reason !== "non-text";
-              })
-              .map((file) => file.id)
-          : [],
-      ),
-    [canEditFiles, reviewFiles, m],
+  const editableFileIds = new Set(
+    canEditFiles
+      ? reviewFiles
+          .filter((file) => {
+            if (file.changeType === "deleted") return false;
+            const preview = getReviewFilePreviewState(file, m);
+            return preview.kind !== "suppressed" || preview.reason !== "non-text";
+          })
+          .map((file) => file.id)
+      : [],
   );
   const fileEdits = useReviewFileEdits(editTarget);
   const editHistory = useReviewEditHistory(editTarget?.scope ?? null);
@@ -1045,8 +1080,8 @@ export function ReviewSheet(props: ReviewSheetProps) {
     });
   };
   const androidHeaderSubtitle = [
-    selectedSection?.title,
-    selectedRepository?.name,
+    activeSection?.title,
+    selectedRepository?.name ?? gitRepositoryName,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
     viewedProgress,
@@ -1125,7 +1160,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     return <>{children}</>;
   })();
   const headerSubtitle = [
-    selectedRepository?.name,
+    selectedRepository?.name ?? gitRepositoryName,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
     viewedProgress,
@@ -1141,7 +1176,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const headerTitleText = selectedSection?.title ?? gt`Review changes`;
+  const headerTitleText = activeSection?.title ?? gt`Review changes`;
 
   return (
     <>
@@ -1157,9 +1192,15 @@ export function ReviewSheet(props: ReviewSheetProps) {
         title={headerTitleText}
         subtitle={headerSubtitle}
         androidSubtitle={androidHeaderSubtitle}
-        selectedThreadCwd={selectedThreadCwd}
+        selectedThreadCwd={gitRepository === null ? gitCwd : null}
+        gitChoices={gitChoices}
+        onSelectGitRepository={(path) => {
+          commentSelection.clearSelection();
+          setGitRepositoryPath(path);
+          if (!activeSection || activeSection.kind === "turn") selectSection("git:working-tree");
+        }}
         sectionMenu={sectionMenu}
-        selectedSection={selectedSection}
+        selectedSection={activeSection}
         showSectionToolbar={showSectionToolbar}
         showChangedFilesToggle={showChangedFilesToggle}
         selectedRepositoryKey={selectedRepository?.key ?? null}
