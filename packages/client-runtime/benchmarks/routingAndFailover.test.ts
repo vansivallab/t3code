@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -6,6 +6,9 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { FakeWebSocket } from "../testkit/FakeHost.ts";
 import * as Story from "../testkit/story/Story.ts";
+
+// oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- nine scenarios on a simulated clock; slow CI machines go past the default 5 s of real time
+vi.setConfig({ testTimeout: 30_000 });
 
 interface RoutingBenchmarkMetric {
   readonly id: string;
