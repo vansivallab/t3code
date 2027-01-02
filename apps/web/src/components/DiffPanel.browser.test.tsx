@@ -494,7 +494,6 @@ async function renderLongFileDiff(context: ReturnType<typeof setup>, path: strin
             visible
           />
         </div>
-        <textarea aria-label="Paste target" />
       </RegistryContext.Provider>,
     ),
   );
@@ -509,14 +508,6 @@ async function renderLongFileDiff(context: ReturnType<typeof setup>, path: strin
     ),
   );
   await expect.element(screen.getByText(longFileLines[0]!, { exact: true })).toBeVisible();
-  const pasteTarget = screen
-    .getByRole("textbox", { name: "Paste target" })
-    .element() as HTMLTextAreaElement;
-  // A copy that writes nothing must not pass with an earlier test's clipboard.
-  pasteTarget.value = "nothing was copied";
-  pasteTarget.select();
-  await userEvent.copy();
-  pasteTarget.value = "";
   return {
     screen: stack.move(),
     row: (line: number) =>
@@ -524,11 +515,18 @@ async function renderLongFileDiff(context: ReturnType<typeof setup>, path: strin
         .querySelector("diffs-container")
         ?.shadowRoot?.querySelector<HTMLElement>(`[data-line="${line}"]`) ?? null,
     scroller: screen.container.querySelector<HTMLElement>(".diff-render-surface")!,
+    // Read from the copy event: test files run in parallel and share one system clipboard.
     copiedRows: async () => {
+      let copied: string | undefined;
+      window.addEventListener(
+        "copy",
+        (event) => {
+          if (event.defaultPrevented) copied = event.clipboardData?.getData("text/plain");
+        },
+        { once: true },
+      );
       await userEvent.copy();
-      pasteTarget.focus();
-      await userEvent.paste();
-      return pasteTarget.value.trimEnd().split("\n");
+      return copied?.trimEnd().split("\n");
     },
   };
 }
@@ -1173,12 +1171,21 @@ it("reopens a sheet at the line it was left on in a file past the first batch", 
       : null;
   };
   {
+    // The panel saves the line on scroll events, which the browser sends after `scrollTop` changes.
+    let reportedScrollTop = 0;
+    const listener = new AbortController();
+    using _listener = { [Symbol.dispose]: () => listener.abort() };
+    document.addEventListener("scroll", () => (reportedScrollTop = scroller().scrollTop), {
+      capture: true,
+      signal: listener.signal,
+    });
     await using _screen = await render(panel());
     await vi.waitFor(() => {
       const offset = lineOffset();
       if (offset === null) scroller().scrollTop = scroller().scrollHeight;
       else if (offset !== -40) scroller().scrollTop += offset + 40;
       expect(offset).toBe(-40);
+      expect(reportedScrollTop).toBe(scroller().scrollTop);
     });
   }
   await using _reopened = await render(panel());
