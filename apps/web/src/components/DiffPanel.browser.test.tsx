@@ -1171,21 +1171,19 @@ it("reopens a sheet at the line it was left on in a file past the first batch", 
       : null;
   };
   {
-    // The panel saves the line on scroll events, which the browser sends after `scrollTop` changes.
-    let reportedScrollTop = 0;
-    const listener = new AbortController();
-    using _listener = { [Symbol.dispose]: () => listener.abort() };
-    document.addEventListener("scroll", () => (reportedScrollTop = scroller().scrollTop), {
-      capture: true,
-      signal: listener.signal,
-    });
     await using _screen = await render(panel());
-    await vi.waitFor(() => {
+    await vi.waitFor(async () => {
       const offset = lineOffset();
       if (offset === null) scroller().scrollTop = scroller().scrollHeight;
-      else if (offset !== -40) scroller().scrollTop += offset + 40;
+      else if (offset !== -40) {
+        // The panel saves its place on the scroll event; leaving before it saves the place before.
+        const scrolled = new Promise((resolve) =>
+          scroller().addEventListener("scroll", resolve, { once: true }),
+        );
+        scroller().scrollTop += offset + 40;
+        await scrolled;
+      }
       expect(offset).toBe(-40);
-      expect(reportedScrollTop).toBe(scroller().scrollTop);
     });
   }
   await using _reopened = await render(panel());
